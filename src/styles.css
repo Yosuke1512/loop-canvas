@@ -325,6 +325,23 @@ body,
   overflow-x: auto;
 }
 
+.lc-expr-preview {
+  overflow-x: auto;
+}
+
+.lc-expand {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid #ececec;
+  border-bottom: 1px solid #ececec;
+}
+
+.lc-expand > button {
+  align-self: flex-start;
+}
+
 .lc-derive-details {
   display: flex;
   flex-direction: column;

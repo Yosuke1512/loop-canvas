@@ -1,5 +1,8 @@
 // 選択中の要素のプロパティ編集。
 
+import { useRef, useState } from "react";
+import { ExprError, parseExpr } from "../../core/expr/parse";
+import { exprToTex } from "../../core/expr/tex";
 import {
   addSumInput,
   removeSumInput,
@@ -7,8 +10,19 @@ import {
   updateSumInput,
   updateWire,
 } from "../../core/model/edit";
-import { SIDES, type Diagram, type DiagramNode, type NodeKind, type Side, type SumNode, type Wire } from "../../core/model/types";
+import {
+  SIDES,
+  type BlockNode,
+  type Diagram,
+  type DiagramNode,
+  type NodeKind,
+  type Side,
+  type SumNode,
+  type Wire,
+} from "../../core/model/types";
+import { labelToTex } from "../../core/tex/label";
 import type { Selection } from "../flow/useFlowBinding";
+import { Tex } from "../math/Tex";
 import type { DiagramActions } from "../state/useDiagramHistory";
 
 const KIND_NAME: Record<NodeKind, string> = {
@@ -54,6 +68,63 @@ function TextField({
       />
     </label>
   );
+}
+
+// ブロックの式。入力中も、どう読んだかを数式でプレビューする。確定の仕方は TextField と同じ
+function ExprField({ node, actions }: { node: BlockNode; actions: DiagramActions }) {
+  const saved = node.expr ?? "";
+  const [draft, setDraft] = useState(saved);
+  const cancelled = useRef(false);
+
+  return (
+    <>
+      <label className="lc-field">
+        <span>式（任意）</span>
+        <input
+          value={draft}
+          placeholder="例: K/(s(s+1))"
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          onBlur={() => {
+            if (cancelled.current) {
+              cancelled.current = false;
+              return;
+            }
+            const expr = draft.trim();
+            if (expr !== saved) actions.apply((d) => updateNode(d, node.id, "block", { expr: expr || undefined }));
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+            if (event.key === "Escape") {
+              cancelled.current = true;
+              setDraft(saved);
+              event.currentTarget.blur();
+            }
+          }}
+        />
+      </label>
+      <ExprPreview symbol={node.symbol} text={draft} />
+    </>
+  );
+}
+
+function ExprPreview({ symbol, text }: { symbol: string; text: string }) {
+  if (!text.trim()) return <p className="lc-hint">式がなければ、展開しても記号のまま残ります</p>;
+  try {
+    const tex = `\\displaystyle ${labelToTex(symbol)} = ${exprToTex(parseExpr(text))}`;
+    return (
+      <div className="lc-expr-preview">
+        <Tex tex={tex} size={15} />
+      </div>
+    );
+  } catch (error) {
+    const at = error instanceof ExprError ? `（${error.index + 1} 文字目）` : "";
+    return (
+      <p className="lc-error">
+        読めません: {(error as Error).message}
+        {at}
+      </p>
+    );
+  }
 }
 
 function SideSelect({ value, options, onChange }: { value: Side; options: Side[]; onChange: (side: Side) => void }) {
@@ -139,6 +210,7 @@ function NodeEditor({ node, actions }: { node: DiagramNode; actions: DiagramActi
             placeholder="例: G_1, K, \omega_n"
             onCommit={(symbol) => symbol && actions.apply((d) => updateNode(d, node.id, "block", { symbol }))}
           />
+          <ExprField key={`${node.id}:${node.expr ?? ""}`} node={node} actions={actions} />
           <label className="lc-check">
             <input
               type="checkbox"
