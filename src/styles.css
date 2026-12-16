@@ -2,6 +2,11 @@
 :root {
   --lc-ink: #1a1a1a;
   --lc-paper: #ffffff;
+  /* 画面上の信号線の色（src/render/svg.ts の SCREEN_WIRE_COLOR と合わせる） */
+  --lc-wire: #16a34a;
+  /* キャンバス上に直接描くラベル・符号の色。React Flow はキャンバスの color-scheme を OS のダークモードに
+     追従させるので、それに合わせて暗い背景では明るい色にする（light-dark() は使う側の要素で解決される） */
+  --lc-label: light-dark(var(--lc-ink), #e5e5e5);
   --lc-selected: #2563eb;
   --lc-muted: #6b6b6b;
   --lc-border: #c8c8c8;
@@ -21,8 +26,9 @@ body,
 .lc-canvas {
   height: 100%;
 
-  --xy-edge-stroke: var(--lc-ink);
+  --xy-edge-stroke: var(--lc-wire);
   --xy-edge-stroke-selected: var(--lc-selected);
+  --xy-connectionline-stroke: var(--lc-wire);
   --xy-edge-stroke-width: 1.5;
 }
 
@@ -70,6 +76,7 @@ body,
 
 .lc-terminal {
   padding: 2px 4px;
+  color: var(--lc-label);
 }
 
 .lc-block {
@@ -91,6 +98,8 @@ body,
   border: 1.5px solid var(--lc-ink);
   border-radius: 50%;
   background: var(--lc-paper);
+  /* 円の外に描く符号の色（強調表示のときは .lc-tone-* の color で上書きする） */
+  color: var(--lc-label);
 }
 
 /* 符号は円の外側、入ってくる線の脇に置く（横からの入力は線の上、縦からの入力は線の左） */
@@ -132,7 +141,7 @@ body,
   position: absolute;
   inset: 2px;
   border-radius: 50%;
-  background: var(--lc-ink);
+  background: var(--lc-wire);
   content: "";
 }
 
@@ -192,7 +201,7 @@ body,
 /* ---- 信号線 ---- */
 
 .lc-wire-label {
-  color: var(--lc-ink);
+  color: var(--lc-label);
   pointer-events: none;
 }
 

@@ -20,12 +20,17 @@ const arrowMarker = (id: string, color: string) =>
   `<marker id="${id}" viewBox="-10 -5 10 10" refX="0" refY="0" markerWidth="10" markerHeight="10" ` +
   `markerUnits="userSpaceOnUse" orient="auto"><path d="M-10,-4L0,0L-10,4z" fill="${color}"/></marker>`;
 
+// 画面上の信号線の色。キャンバスの背景は OS のダークモードに追従して暗くなることがあるので、
+// 明るい背景でも暗い背景でも見える緑にする（styles.css の --lc-wire と合わせる）。SVG 書き出しは INK のまま
+export const SCREEN_WIRE_COLOR = "#16a34a";
+
 export const ARROW_MARKER_ID = "lc-arrow";
+// SVG 書き出し用
 export const ARROW_MARKER = arrowMarker(ARROW_MARKER_ID, INK);
 export const arrowMarkerId = (tone?: Tone) => (tone ? `${ARROW_MARKER_ID}-${tone}` : ARROW_MARKER_ID);
 // 画面表示用。強調表示の色の矢印も含む
 export const ARROW_MARKERS =
-  ARROW_MARKER +
+  arrowMarker(ARROW_MARKER_ID, SCREEN_WIRE_COLOR) +
   Object.entries(TONE_COLOR)
     .map(([tone, color]) => arrowMarker(arrowMarkerId(tone as Tone), color))
     .join("");
