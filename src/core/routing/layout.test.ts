@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveNodes } from "../model/edit";
+import { moveNodes, updateWire } from "../model/edit";
 import { sampleDiagram } from "../model/sample";
 import { labelPosition, routeDiagram, type Sizes } from "./layout";
 
@@ -47,6 +47,49 @@ describe("routeDiagram", () => {
     const arrivesFromBelow = into.at(-2)!.y > into.at(-1)!.y;
     const leavesDownward = out[1].y > out[0].y;
     expect(arrivesFromBelow && leavesDownward).toBe(false);
+  });
+
+  describe("手動で調整した経路", () => {
+    // フィードバック経路（w5）の H に入る区間を 40 下げた経路
+    const waypoints = [
+      { x: 340, y: 140 },
+      { x: 264, y: 140 },
+      { x: 264, y: 100 },
+    ];
+    const manual = updateWire(sampleDiagram, "w5", { waypoints });
+
+    it("保存した折れ点のとおりに引く", () => {
+      expect(routeDiagram(manual, sizes).get("w5")).toEqual([
+        { x: 340, y: 0 },
+        ...waypoints,
+        { x: 248, y: 100 },
+      ]);
+    });
+
+    it("ノードを動かすと、端の折れ点をずらしてポートにまっすぐ入る", () => {
+      const moved = moveNodes(manual, new Map([["h", { x: 220, y: 120 }]]));
+      expect(routeDiagram(moved, sizes).get("w5")).toEqual([
+        { x: 340, y: 0 },
+        { x: 340, y: 140 },
+        { x: 264, y: 140 },
+        { x: 264, y: 120 },
+        { x: 248, y: 120 },
+      ]);
+    });
+
+    it("引き出し点に手動の経路で入ってきたら、その辺から出る線は自動配線で使わない", () => {
+      // G → 引き出し点の線を、引き出し点の下側から入るように調整する
+      const fromBelow = updateWire(sampleDiagram, "w3", {
+        waypoints: [
+          { x: 300, y: 0 },
+          { x: 300, y: 60 },
+          { x: 340, y: 60 },
+        ],
+      });
+      const routes = routeDiagram(fromBelow, sizes);
+      const out = routes.get("w5")!;
+      expect(out[1].y > out[0].y).toBe(false);
+    });
   });
 
   it("サイズが未計測のノードにつながる線は含めない", () => {

@@ -7,8 +7,8 @@ import {
   ReactFlowProvider,
   useReactFlow,
 } from "@xyflow/react";
-import { useRef, useState } from "react";
-import { addNode } from "./core/model/edit";
+import { useMemo, useRef, useState } from "react";
+import { addNode, updateWire } from "./core/model/edit";
 import { createNode } from "./core/model/factory";
 import { sampleDiagram } from "./core/model/sample";
 import { parseDiagram, serializeDiagram } from "./core/model/serialize";
@@ -21,6 +21,7 @@ import { GRID, snapToGrid } from "./ui/flow/grid";
 import { nodeTypes } from "./ui/flow/nodes";
 import { useFlowBinding, type Highlight } from "./ui/flow/useFlowBinding";
 import { edgeTypes } from "./ui/flow/WireEdge";
+import { WireEditingContext, type WireEditing } from "./ui/flow/wireEditing";
 import { DerivationPanel } from "./ui/panels/DerivationPanel";
 import { PropertyPanel } from "./ui/panels/PropertyPanel";
 import { Toolbar } from "./ui/panels/Toolbar";
@@ -35,6 +36,15 @@ function Editor() {
   const [connecting, setConnecting] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   useUndoRedoShortcuts(actions.undo, actions.redo);
+
+  const wireEditing = useMemo<WireEditing>(
+    () => ({
+      begin: actions.begin,
+      end: actions.end,
+      setWaypoints: (wireId, waypoints) => actions.apply((d) => updateWire(d, wireId, { waypoints })),
+    }),
+    [actions],
+  );
 
   // 表示中の範囲の中央に置く。同じ位置にノードがあれば斜めにずらす
   const add = (kind: NodeKind) => {
@@ -76,41 +86,43 @@ function Editor() {
   return (
     <div ref={canvasRef} className={connecting ? "lc-canvas lc-connecting" : "lc-canvas"}>
       <svg className="lc-defs" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<defs>${ARROW_MARKERS}</defs>` }} />
-      <ReactFlow
-        {...flowProps}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        nodeOrigin={[0.5, 0.5]}
-        // 中心のグリッド合わせは useFlowBinding で行う。ここでは矢印キーでの移動幅を GRID にするために有効にしておく
-        snapToGrid
-        snapGrid={[GRID, GRID]}
-        connectionLineType={ConnectionLineType.Step}
-        connectionRadius={24}
-        deleteKeyCode={["Backspace", "Delete"]}
-        onConnectStart={() => setConnecting(true)}
-        onConnectEnd={() => setConnecting(false)}
-        fitView
-        fitViewOptions={{ padding: 0.2 }}
-      >
-        <Panel position="top-left">
-          <Toolbar
-            canUndo={canUndo}
-            canRedo={canRedo}
-            onUndo={actions.undo}
-            onRedo={actions.redo}
-            onAdd={add}
-            onOpen={(file) => void open(file)}
-            onSave={save}
-            onExport={(format) => void exportImage(format)}
-          />
-        </Panel>
-        <Panel position="top-right" className="lc-side">
-          <PropertyPanel diagram={diagram} selection={selection} actions={actions} />
-          <DerivationPanel diagram={diagram} onHighlight={setHighlight} />
-        </Panel>
-        <Background gap={2 * GRID} />
-        <Controls />
-      </ReactFlow>
+      <WireEditingContext value={wireEditing}>
+        <ReactFlow
+          {...flowProps}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          nodeOrigin={[0.5, 0.5]}
+          // 中心のグリッド合わせは useFlowBinding で行う。ここでは矢印キーでの移動幅を GRID にするために有効にしておく
+          snapToGrid
+          snapGrid={[GRID, GRID]}
+          connectionLineType={ConnectionLineType.Step}
+          connectionRadius={24}
+          deleteKeyCode={["Backspace", "Delete"]}
+          onConnectStart={() => setConnecting(true)}
+          onConnectEnd={() => setConnecting(false)}
+          fitView
+          fitViewOptions={{ padding: 0.2 }}
+        >
+          <Panel position="top-left">
+            <Toolbar
+              canUndo={canUndo}
+              canRedo={canRedo}
+              onUndo={actions.undo}
+              onRedo={actions.redo}
+              onAdd={add}
+              onOpen={(file) => void open(file)}
+              onSave={save}
+              onExport={(format) => void exportImage(format)}
+            />
+          </Panel>
+          <Panel position="top-right" className="lc-side">
+            <PropertyPanel diagram={diagram} selection={selection} actions={actions} />
+            <DerivationPanel diagram={diagram} onHighlight={setHighlight} />
+          </Panel>
+          <Background gap={2 * GRID} />
+          <Controls />
+        </ReactFlow>
+      </WireEditingContext>
     </div>
   );
 }

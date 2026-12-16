@@ -233,12 +233,24 @@ function NodeEditor({ node, actions }: { node: DiagramNode; actions: DiagramActi
 
 function WireEditor({ wire, actions }: { wire: Wire; actions: DiagramActions }) {
   return (
-    <TextField
-      label="ラベル"
-      value={wire.label ?? ""}
-      placeholder="例: E(s)"
-      onCommit={(label) => actions.apply((d) => updateWire(d, wire.id, { label: label || undefined }))}
-    />
+    <>
+      <TextField
+        label="ラベル"
+        value={wire.label ?? ""}
+        placeholder="例: E(s)"
+        onCommit={(label) => actions.apply((d) => updateWire(d, wire.id, { label: label || undefined }))}
+      />
+      {wire.waypoints?.length ? (
+        <div className="lc-route-row">
+          <span className="lc-hint">経路は手動で調整されています</span>
+          <button type="button" onClick={() => actions.apply((d) => updateWire(d, wire.id, { waypoints: undefined }))}>
+            自動配線に戻す
+          </button>
+        </div>
+      ) : (
+        <p className="lc-hint">線の上のつまみをドラッグすると、その区間を動かして経路を調整できます</p>
+      )}
+    </>
   );
 }
 

@@ -2,6 +2,7 @@
 
 import { portSide } from "../model/ports";
 import { SIDES, type Diagram, type DiagramNode, type Point, type Side, type Wire } from "../model/types";
+import { fitWaypoints, sideToward } from "./manual";
 import { routeOrthogonal, type Rect, type Terminal } from "./route";
 
 export type Size = { width: number; height: number };
@@ -38,7 +39,28 @@ function terminal(node: DiagramNode, size: Size, side: Side): Terminal {
   return { side, anchor, stub };
 }
 
-// 各信号線の経路（折れ点の列）。サイズが未計測のノードにつながる線は含まない
+// 手動で調整した経路を、いまのノードの位置に合わせて引く
+function manualRoute(
+  from: DiagramNode,
+  fromSize: Size,
+  fromPort: string,
+  to: DiagramNode,
+  toSize: Size,
+  toPort: string,
+  waypoints: readonly Point[],
+): Point[] {
+  // 引き出し点は辺が決まっていないので、最初（最後）の折れ点の方向から決める
+  const sourceSide = portSide(from, fromPort) ?? sideToward(from.position, waypoints[0]);
+  const targetSide = portSide(to, toPort) ?? sideToward(to.position, waypoints[waypoints.length - 1]);
+  return fitWaypoints(
+    { anchor: terminal(from, fromSize, sourceSide).anchor, side: sourceSide },
+    { anchor: terminal(to, toSize, targetSide).anchor, side: targetSide },
+    waypoints,
+  );
+}
+
+// 各信号線の経路（折れ点の列）。サイズが未計測のノードにつながる線は含まない。
+// waypoints を持つ線は手動で調整した経路を、それ以外は自動配線の経路を使う
 export function routeDiagram(diagram: Diagram, sizes: Sizes): Map<string, Point[]> {
   const nodesById = new Map(diagram.nodes.map((node) => [node.id, node]));
   const obstacles = diagram.nodes.flatMap((node) => {
@@ -64,6 +86,12 @@ export function routeDiagram(diagram: Diagram, sizes: Sizes): Map<string, Point[
     const fromSize = from && sizes[from.id];
     const toSize = to && sizes[to.id];
     if (!from || !to || !fromSize || !toSize) continue;
+    if (wire.waypoints?.length) {
+      const points = manualRoute(from, fromSize, wire.from.port, to, toSize, wire.to.port, wire.waypoints);
+      if (to.kind === "branch") arrivalSide.set(to.id, sideToward(to.position, points[points.length - 2]));
+      routes.set(wire.id, points);
+      continue;
+    }
     const route = routeOrthogonal(
       terminals(from, fromSize, wire.from.port, arrivalSide.get(from.id)),
       terminals(to, toSize, wire.to.port),

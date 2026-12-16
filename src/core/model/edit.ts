@@ -60,7 +60,7 @@ export function updateNode<K extends NodeKind>(diagram: Diagram, id: string, kin
   return changed ? { ...diagram, nodes } : diagram;
 }
 
-export function updateWire(diagram: Diagram, id: string, patch: Partial<Pick<Wire, "label">>): Diagram {
+export function updateWire(diagram: Diagram, id: string, patch: Partial<Pick<Wire, "label" | "waypoints">>): Diagram {
   let changed = false;
   const wires = diagram.wires.map((wire) => {
     if (wire.id !== id || isNoop(wire, patch)) return wire;

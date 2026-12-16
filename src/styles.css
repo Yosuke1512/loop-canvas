@@ -200,6 +200,26 @@ body,
   color: var(--lc-selected);
 }
 
+/* 選択中の信号線の区間ごとのつまみ。ドラッグでその区間を平行移動する */
+.lc-segment-handle {
+  fill: var(--lc-paper);
+  stroke: var(--lc-selected);
+  stroke-width: 1.5;
+  pointer-events: all;
+}
+
+.lc-segment-handle--h {
+  cursor: ns-resize;
+}
+
+.lc-segment-handle--v {
+  cursor: ew-resize;
+}
+
+.lc-segment-handle:hover {
+  fill: var(--lc-selected);
+}
+
 /* ---- パネル ---- */
 
 .lc-toolbar {
@@ -287,6 +307,13 @@ body,
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.lc-route-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
 }
 
 .lc-sum-row {
