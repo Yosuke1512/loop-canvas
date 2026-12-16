@@ -12,10 +12,23 @@ export const MATH_SIZE = { terminal: 18, block: 20, label: 16 } as const;
 
 export const BRANCH_DOT_RADIUS = 4;
 
+// 図上の強調表示の色（path: 前向き経路・ループ、error: 図の問題箇所）
+export const TONE_COLOR = { path: "#ea580c", error: "#dc2626" } as const;
+export type Tone = keyof typeof TONE_COLOR;
+
+const arrowMarker = (id: string, color: string) =>
+  `<marker id="${id}" viewBox="-10 -5 10 10" refX="0" refY="0" markerWidth="10" markerHeight="10" ` +
+  `markerUnits="userSpaceOnUse" orient="auto"><path d="M-10,-4L0,0L-10,4z" fill="${color}"/></marker>`;
+
 export const ARROW_MARKER_ID = "lc-arrow";
-export const ARROW_MARKER =
-  `<marker id="${ARROW_MARKER_ID}" viewBox="-10 -5 10 10" refX="0" refY="0" markerWidth="10" markerHeight="10" ` +
-  `markerUnits="userSpaceOnUse" orient="auto"><path d="M-10,-4L0,0L-10,4z" fill="${INK}"/></marker>`;
+export const ARROW_MARKER = arrowMarker(ARROW_MARKER_ID, INK);
+export const arrowMarkerId = (tone?: Tone) => (tone ? `${ARROW_MARKER_ID}-${tone}` : ARROW_MARKER_ID);
+// 画面表示用。強調表示の色の矢印も含む
+export const ARROW_MARKERS =
+  ARROW_MARKER +
+  Object.entries(TONE_COLOR)
+    .map(([tone, color]) => arrowMarker(arrowMarkerId(tone as Tone), color))
+    .join("");
 
 export const round = (v: number) => Math.round(v * 100) / 100;
 

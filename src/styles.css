@@ -167,6 +167,28 @@ body,
   background: var(--lc-selected);
 }
 
+/* 導出の途中経過・図の問題箇所の強調表示（色は src/render/svg.ts の TONE_COLOR と合わせる） */
+.react-flow__node.lc-tone-path {
+  --lc-tone: #ea580c;
+}
+
+.react-flow__node.lc-tone-error {
+  --lc-tone: #dc2626;
+}
+
+.react-flow__node:is(.lc-tone-path, .lc-tone-error) :is(.lc-block, .lc-sum) {
+  border-color: var(--lc-tone);
+  box-shadow: 0 0 0 1.5px var(--lc-tone);
+}
+
+.react-flow__node:is(.lc-tone-path, .lc-tone-error) :is(.lc-block, .lc-sum, .lc-terminal) {
+  color: var(--lc-tone);
+}
+
+.react-flow__node:is(.lc-tone-path, .lc-tone-error) .lc-branch::after {
+  background: var(--lc-tone);
+}
+
 /* ---- 信号線 ---- */
 
 .lc-wire-label {
@@ -221,11 +243,21 @@ body,
   cursor: default;
 }
 
-.lc-panel {
+/* 右側のパネル列。画面に収まらなければスクロールする */
+.lc-side {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 240px;
+  max-height: calc(100% - 30px);
+  overflow-y: auto;
+}
+
+.lc-panel {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+  width: 300px;
   padding: 10px 12px;
   box-sizing: border-box;
   border: 1px solid var(--lc-border);
@@ -275,4 +307,59 @@ body,
 .lc-hint {
   margin: 0;
   color: var(--lc-muted);
+}
+
+.lc-error {
+  margin: 0;
+  color: #dc2626;
+}
+
+.lc-derive-select {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.lc-derive-result {
+  padding: 8px 0;
+  overflow-x: auto;
+}
+
+.lc-derive-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lc-derive-details summary {
+  margin-bottom: 4px;
+  cursor: pointer;
+}
+
+.lc-derive-details .lc-field-label,
+.lc-derive-issues .lc-field-label {
+  margin-top: 6px;
+}
+
+.lc-derive-item {
+  padding: 3px 6px;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+
+.lc-derive-item:hover {
+  background: #fff1e6;
+}
+
+.lc-derive-item.lc-issue {
+  color: #b91c1c;
+  line-height: 1.8;
+}
+
+.lc-derive-item.lc-issue .lc-math {
+  vertical-align: middle;
+}
+
+.lc-derive-item.lc-issue:hover {
+  background: #fee2e2;
 }

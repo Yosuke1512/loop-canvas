@@ -17,7 +17,9 @@ const adaptor = liteAdaptor();
 RegisterHTMLHandler(adaptor);
 const doc = mathjax.document("", {
   InputJax: new TeX({ packages: ["base"] }),
-  OutputJax: new SVG({ fontCache: "none", fontData: MathJaxNewcmFont }),
+  // MathJax v4 は既定で、インライン数式を「=」などの位置で複数の <svg> に分けて出力する（自動改行のため）。
+  // 1 つの <svg> として扱いたいので無効にする
+  OutputJax: new SVG({ fontCache: "none", fontData: MathJaxNewcmFont, linebreaks: { inline: false } }),
 });
 
 // MathJax の SVG は 1em = 1000 単位で描かれている

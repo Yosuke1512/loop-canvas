@@ -7,12 +7,16 @@ import { useCallback, useMemo, useState } from "react";
 import { canConnect, connect, moveNodes, removeElements } from "../../core/model/edit";
 import type { Diagram, Point } from "../../core/model/types";
 import { routeDiagram } from "../../core/routing/layout";
+import type { Elements } from "../../core/sfg/build";
+import type { Tone } from "../../render/svg";
 import type { DiagramActions } from "../state/useDiagramHistory";
 import { snapToGrid } from "./grid";
 import { portRefOf, toFlowEdges, toFlowNodes, type FlowNode, type WireFlowEdge } from "./toFlow";
 
 export type IdSet = ReadonlySet<string>;
 export type Selection = { nodes: IdSet; wires: IdSet };
+// 図上の強調表示（導出の途中経過や、図の問題箇所）
+export type Highlight = { elements: Elements; tone: Tone };
 
 const EMPTY: IdSet = new Set();
 
@@ -33,7 +37,7 @@ function without(selected: IdSet, ids: string[]): IdSet {
   return next;
 }
 
-export function useFlowBinding(diagram: Diagram, actions: DiagramActions) {
+export function useFlowBinding(diagram: Diagram, actions: DiagramActions, highlight: Highlight | null) {
   const [measured, setMeasured] = useState<Readonly<Record<string, Dimensions>>>({});
   const [selectedNodes, setSelectedNodes] = useState<IdSet>(EMPTY);
   const [selectedWires, setSelectedWires] = useState<IdSet>(EMPTY);
@@ -46,13 +50,22 @@ export function useFlowBinding(diagram: Diagram, actions: DiagramActions) {
         ...node,
         measured: measured[node.id],
         selected: selectedNodes.has(node.id),
+        className: highlight?.elements.nodes.includes(node.id) ? `lc-tone-${highlight.tone}` : undefined,
       })),
-    [diagram, measured, selectedNodes],
+    [diagram, measured, selectedNodes, highlight],
   );
 
   const edges = useMemo<WireFlowEdge[]>(
-    () => toFlowEdges(diagram, routes).map((edge) => ({ ...edge, selected: selectedWires.has(edge.id) })),
-    [diagram, routes, selectedWires],
+    () =>
+      toFlowEdges(diagram, routes).map((edge) => ({
+        ...edge,
+        selected: selectedWires.has(edge.id),
+        data: {
+          ...edge.data!,
+          tone: highlight?.elements.wires.includes(edge.id) ? highlight.tone : undefined,
+        },
+      })),
+    [diagram, routes, selectedWires, highlight],
   );
 
   // 削除は onDelete でまとめて扱うので、ここでは remove を無視する

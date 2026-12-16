@@ -16,11 +16,12 @@ import type { NodeKind, Point } from "./core/model/types";
 import { downloadBlob } from "./io/download";
 import { svgToPng } from "./io/png";
 import { diagramToSvg } from "./io/svg";
-import { ARROW_MARKER, PAPER } from "./render/svg";
+import { ARROW_MARKERS, PAPER } from "./render/svg";
 import { GRID, snapToGrid } from "./ui/flow/grid";
 import { nodeTypes } from "./ui/flow/nodes";
-import { useFlowBinding } from "./ui/flow/useFlowBinding";
+import { useFlowBinding, type Highlight } from "./ui/flow/useFlowBinding";
 import { edgeTypes } from "./ui/flow/WireEdge";
+import { DerivationPanel } from "./ui/panels/DerivationPanel";
 import { PropertyPanel } from "./ui/panels/PropertyPanel";
 import { Toolbar } from "./ui/panels/Toolbar";
 import { useDiagramHistory } from "./ui/state/useDiagramHistory";
@@ -28,7 +29,8 @@ import { useUndoRedoShortcuts } from "./ui/state/useUndoRedoShortcuts";
 
 function Editor() {
   const { diagram, canUndo, canRedo, actions } = useDiagramHistory(sampleDiagram);
-  const { flowProps, selection, select, measured, routes } = useFlowBinding(diagram, actions);
+  const [highlight, setHighlight] = useState<Highlight | null>(null);
+  const { flowProps, selection, select, measured, routes } = useFlowBinding(diagram, actions, highlight);
   const { screenToFlowPosition, fitView } = useReactFlow();
   const [connecting, setConnecting] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -73,7 +75,7 @@ function Editor() {
 
   return (
     <div ref={canvasRef} className={connecting ? "lc-canvas lc-connecting" : "lc-canvas"}>
-      <svg className="lc-defs" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<defs>${ARROW_MARKER}</defs>` }} />
+      <svg className="lc-defs" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<defs>${ARROW_MARKERS}</defs>` }} />
       <ReactFlow
         {...flowProps}
         nodeTypes={nodeTypes}
@@ -102,8 +104,9 @@ function Editor() {
             onExport={(format) => void exportImage(format)}
           />
         </Panel>
-        <Panel position="top-right">
+        <Panel position="top-right" className="lc-side">
           <PropertyPanel diagram={diagram} selection={selection} actions={actions} />
+          <DerivationPanel diagram={diagram} onHighlight={setHighlight} />
         </Panel>
         <Background gap={2 * GRID} />
         <Controls />

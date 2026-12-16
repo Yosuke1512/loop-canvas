@@ -18,6 +18,13 @@ describe("renderTex", () => {
     expect(large.width).toBeCloseTo(small.width * 2, 1);
   });
 
+  it("「=」を含む式も途中で切れずに 1 つの SVG になる", () => {
+    const whole = renderTex("\\frac{Y}{R} = \\frac{G}{1 + G H}", 16);
+    const left = renderTex("\\frac{Y}{R}", 16);
+    expect(whole.svg.match(/<svg/g)).toHaveLength(1);
+    expect(whole.width).toBeGreaterThan(left.width * 3);
+  });
+
   it("同じ入力には同じ結果を返す", () => {
     expect(renderTex("K", 16)).toBe(renderTex("K", 16));
   });

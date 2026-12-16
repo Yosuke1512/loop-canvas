@@ -14,6 +14,7 @@ import type {
   Side,
   SumNode,
 } from "../../core/model/types";
+import type { Tone } from "../../render/svg";
 
 // React Flow 組み込みの "input" / "output" タイプとその既定スタイルを避けるため、接頭辞を付ける
 type FlowNodeType<K extends NodeKind> = `lc-${K}`;
@@ -27,7 +28,7 @@ export type SumFlowNode = FlowNodeOf<SumNode>;
 export type BranchFlowNode = FlowNodeOf<BranchNode>;
 export type FlowNode = InputFlowNode | OutputFlowNode | BlockFlowNode | SumFlowNode | BranchFlowNode;
 
-export type WireData = { points?: Point[]; label?: string; arrow: boolean };
+export type WireData = { points?: Point[]; label?: string; arrow: boolean; tone?: Tone };
 export type WireFlowEdge = Edge<WireData, "wire">;
 
 // ハンドル ID はポート名と同じ。ただし引き出し点の出力は四辺にハンドルがあるので、辺を付けて区別する
