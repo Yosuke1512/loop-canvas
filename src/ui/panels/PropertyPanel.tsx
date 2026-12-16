@@ -1,0 +1,204 @@
+// 選択中の要素のプロパティ編集。
+
+import {
+  addSumInput,
+  removeSumInput,
+  updateNode,
+  updateSumInput,
+  updateWire,
+} from "../../core/model/edit";
+import { SIDES, type Diagram, type DiagramNode, type NodeKind, type Side, type SumNode, type Wire } from "../../core/model/types";
+import type { Selection } from "../flow/useFlowBinding";
+import type { DiagramActions } from "../state/useDiagramHistory";
+
+const KIND_NAME: Record<NodeKind, string> = {
+  input: "入力端子",
+  output: "出力端子",
+  block: "伝達関数ブロック",
+  sum: "加え合わせ点",
+  branch: "引き出し点",
+};
+
+const SIDE_NAME: Record<Side, string> = { left: "左", right: "右", top: "上", bottom: "下" };
+
+// 入力中は確定せず、フォーカスが外れたとき（または Enter）に 1 回の編集として確定する。Esc で取り消す
+function TextField({
+  label,
+  value,
+  placeholder,
+  onCommit,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  onCommit: (value: string) => void;
+}) {
+  return (
+    <label className="lc-field">
+      <span>{label}</span>
+      <input
+        key={value}
+        defaultValue={value}
+        placeholder={placeholder}
+        onBlur={(event) => {
+          const next = event.currentTarget.value.trim();
+          if (next !== value) onCommit(next);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") {
+            event.currentTarget.value = value;
+            event.currentTarget.blur();
+          }
+        }}
+      />
+    </label>
+  );
+}
+
+function SideSelect({ value, options, onChange }: { value: Side; options: Side[]; onChange: (side: Side) => void }) {
+  return (
+    <select value={value} onChange={(event) => onChange(event.currentTarget.value as Side)}>
+      {options.map((side) => (
+        <option key={side} value={side}>
+          {SIDE_NAME[side]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function SumEditor({ node, actions }: { node: SumNode; actions: DiagramActions }) {
+  const used = new Set<Side>([node.outputSide, ...node.inputs.map((input) => input.side)]);
+  const free = SIDES.filter((side) => !used.has(side));
+  const optionsFor = (current: Side) => SIDES.filter((side) => side === current || !used.has(side));
+
+  return (
+    <>
+      <div className="lc-field-label">入力</div>
+      {node.inputs.map((input, i) => (
+        <div className="lc-sum-row" key={i}>
+          <SideSelect
+            value={input.side}
+            options={optionsFor(input.side)}
+            onChange={(side) => actions.apply((d) => updateSumInput(d, node.id, i, { side }))}
+          />
+          <button
+            type="button"
+            className="lc-sign-button"
+            title="符号を切り替える"
+            onClick={() =>
+              actions.apply((d) => updateSumInput(d, node.id, i, { sign: input.sign === "+" ? "-" : "+" }))
+            }
+          >
+            {input.sign === "+" ? "+" : "−"}
+          </button>
+          <button
+            type="button"
+            disabled={node.inputs.length <= 1}
+            onClick={() => actions.apply((d) => removeSumInput(d, node.id, i))}
+          >
+            削除
+          </button>
+        </div>
+      ))}
+      {free.length > 0 && (
+        <button type="button" onClick={() => actions.apply((d) => addSumInput(d, node.id, { side: free[0], sign: "+" }))}>
+          入力を追加
+        </button>
+      )}
+      <label className="lc-field">
+        <span>出力の辺</span>
+        <SideSelect
+          value={node.outputSide}
+          options={optionsFor(node.outputSide)}
+          onChange={(outputSide) => actions.apply((d) => updateNode(d, node.id, "sum", { outputSide }))}
+        />
+      </label>
+    </>
+  );
+}
+
+function NodeEditor({ node, actions }: { node: DiagramNode; actions: DiagramActions }) {
+  switch (node.kind) {
+    case "input":
+    case "output":
+      return (
+        <TextField
+          label="ラベル"
+          value={node.label}
+          onCommit={(label) => label && actions.apply((d) => updateNode(d, node.id, node.kind, { label }))}
+        />
+      );
+    case "block":
+      return (
+        <>
+          <TextField
+            label="記号"
+            value={node.symbol}
+            placeholder="例: G_1, K, \omega_n"
+            onCommit={(symbol) => symbol && actions.apply((d) => updateNode(d, node.id, "block", { symbol }))}
+          />
+          <label className="lc-check">
+            <input
+              type="checkbox"
+              checked={node.flipped}
+              onChange={(event) => {
+                const flipped = event.currentTarget.checked;
+                actions.apply((d) => updateNode(d, node.id, "block", { flipped }));
+              }}
+            />
+            左右反転（右から左へ流す）
+          </label>
+        </>
+      );
+    case "sum":
+      return <SumEditor node={node} actions={actions} />;
+    case "branch":
+      return <p className="lc-hint">設定項目はありません</p>;
+  }
+}
+
+function WireEditor({ wire, actions }: { wire: Wire; actions: DiagramActions }) {
+  return (
+    <TextField
+      label="ラベル"
+      value={wire.label ?? ""}
+      placeholder="例: E(s)"
+      onCommit={(label) => actions.apply((d) => updateWire(d, wire.id, { label: label || undefined }))}
+    />
+  );
+}
+
+export function PropertyPanel({
+  diagram,
+  selection,
+  actions,
+}: {
+  diagram: Diagram;
+  selection: Selection;
+  actions: DiagramActions;
+}) {
+  const nodes = diagram.nodes.filter((node) => selection.nodes.has(node.id));
+  const wires = diagram.wires.filter((wire) => selection.wires.has(wire.id));
+  const count = nodes.length + wires.length;
+
+  return (
+    <div className="lc-panel">
+      {count === 0 && <p className="lc-hint">要素を選択すると、ここで編集できます</p>}
+      {count > 1 && <p className="lc-hint">{count} 個の要素を選択中</p>}
+      {count === 1 && nodes[0] && (
+        <>
+          <h2 className="lc-panel-title">{KIND_NAME[nodes[0].kind]}</h2>
+          <NodeEditor key={nodes[0].id} node={nodes[0]} actions={actions} />
+        </>
+      )}
+      {count === 1 && wires[0] && (
+        <>
+          <h2 className="lc-panel-title">信号線</h2>
+          <WireEditor key={wires[0].id} wire={wires[0]} actions={actions} />
+        </>
+      )}
+    </div>
+  );
+}

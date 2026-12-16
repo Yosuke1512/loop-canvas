@@ -1,0 +1,23 @@
+// 画面表示と SVG 書き出しで共通の、描画用の定数と部品。
+
+import type { Point } from "../core/model/types";
+
+export const INK = "#1a1a1a";
+export const PAPER = "#ffffff";
+export const STROKE_WIDTH = 1.5;
+export const MATH_FONT = '"Times New Roman", "Noto Serif", serif';
+
+// 数式の文字サイズ（px）
+export const MATH_SIZE = { terminal: 18, block: 20, label: 16 } as const;
+
+export const BRANCH_DOT_RADIUS = 4;
+
+export const ARROW_MARKER_ID = "lc-arrow";
+export const ARROW_MARKER =
+  `<marker id="${ARROW_MARKER_ID}" viewBox="-10 -5 10 10" refX="0" refY="0" markerWidth="10" markerHeight="10" ` +
+  `markerUnits="userSpaceOnUse" orient="auto"><path d="M-10,-4L0,0L-10,4z" fill="${INK}"/></marker>`;
+
+export const round = (v: number) => Math.round(v * 100) / 100;
+
+export const pathData = (points: Point[]) =>
+  points.map((p, i) => `${i === 0 ? "M" : "L"}${round(p.x)},${round(p.y)}`).join("");

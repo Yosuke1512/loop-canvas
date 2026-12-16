@@ -1,0 +1,278 @@
+/* 色と線幅は src/render/svg.ts（SVG 書き出し）と合わせる */
+:root {
+  --lc-ink: #1a1a1a;
+  --lc-paper: #ffffff;
+  --lc-selected: #2563eb;
+  --lc-muted: #6b6b6b;
+  --lc-border: #c8c8c8;
+  --lc-math-font: "Times New Roman", "Noto Serif", serif;
+
+  color: var(--lc-ink);
+  font-family: system-ui, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.lc-canvas {
+  height: 100%;
+
+  --xy-edge-stroke: var(--lc-ink);
+  --xy-edge-stroke-selected: var(--lc-selected);
+  --xy-edge-stroke-width: 1.5;
+}
+
+/* 矢印の定義だけを置く、見えない SVG */
+.lc-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* ---- ハンドル（結線用の接続点）: ノードにマウスを乗せたときと、結線中だけ表示する ---- */
+
+.lc-canvas .react-flow__handle {
+  width: 9px;
+  height: 9px;
+  min-width: 0;
+  min-height: 0;
+  border: 1.5px solid var(--lc-selected);
+  background: var(--lc-paper);
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+.lc-canvas .react-flow__node:hover .react-flow__handle,
+.lc-canvas.lc-connecting .react-flow__handle {
+  opacity: 1;
+}
+
+.lc-canvas .react-flow__handle.connectingto.valid {
+  background: var(--lc-selected);
+}
+
+/* ---- ノード ---- */
+
+.lc-math {
+  display: inline-block;
+  line-height: 0;
+}
+
+.lc-math svg {
+  display: block;
+  overflow: visible;
+}
+
+.lc-terminal {
+  padding: 2px 4px;
+}
+
+.lc-block {
+  display: grid;
+  place-items: center;
+  min-width: 56px;
+  height: 40px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--lc-ink);
+  background: var(--lc-paper);
+}
+
+.lc-sum {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--lc-ink);
+  border-radius: 50%;
+  background: var(--lc-paper);
+}
+
+/* 符号は円の外側、入ってくる線の脇に置く（横からの入力は線の上、縦からの入力は線の左） */
+.lc-sum-sign {
+  position: absolute;
+  font-family: var(--lc-math-font);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.lc-sum-sign--left {
+  right: calc(100% + 2px);
+  bottom: calc(50% + 2px);
+}
+
+.lc-sum-sign--right {
+  left: calc(100% + 2px);
+  bottom: calc(50% + 2px);
+}
+
+.lc-sum-sign--top {
+  right: calc(50% + 6px);
+  bottom: calc(100% + 1px);
+}
+
+.lc-sum-sign--bottom {
+  top: calc(100% + 1px);
+  right: calc(50% + 6px);
+}
+
+/* 引き出し点: つかみやすいようにノードは 12px にし、中央に 8px の点を描く */
+.lc-branch {
+  position: relative;
+  width: 12px;
+  height: 12px;
+}
+
+.lc-branch::after {
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: var(--lc-ink);
+  content: "";
+}
+
+.lc-branch .react-flow__handle-left {
+  left: -6px;
+}
+
+.lc-branch .react-flow__handle-right {
+  right: -6px;
+}
+
+.lc-branch .react-flow__handle-top {
+  top: -6px;
+}
+
+.lc-branch .react-flow__handle-bottom {
+  bottom: -6px;
+}
+
+.lc-branch .lc-branch-in {
+  top: 50%;
+  left: 50%;
+  opacity: 0 !important;
+}
+
+.react-flow__node.selected :is(.lc-block, .lc-sum, .lc-terminal) {
+  outline: 2px solid var(--lc-selected);
+  outline-offset: 2px;
+}
+
+.react-flow__node.selected .lc-branch::after {
+  background: var(--lc-selected);
+}
+
+/* ---- 信号線 ---- */
+
+.lc-wire-label {
+  color: var(--lc-ink);
+  pointer-events: none;
+}
+
+.react-flow__edge.selected .lc-wire-label {
+  color: var(--lc-selected);
+}
+
+/* ---- パネル ---- */
+
+.lc-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lc-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.lc-toolbar-separator {
+  width: 8px;
+}
+
+.lc-toolbar button,
+.lc-panel button,
+.lc-panel select,
+.lc-panel input:not([type="checkbox"]) {
+  padding: 4px 8px;
+  border: 1px solid var(--lc-border);
+  border-radius: 4px;
+  background: var(--lc-paper);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.lc-toolbar button,
+.lc-panel button {
+  cursor: pointer;
+}
+
+.lc-toolbar button:disabled,
+.lc-panel button:disabled {
+  color: #a0a0a0;
+  cursor: default;
+}
+
+.lc-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 240px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--lc-border);
+  border-radius: 6px;
+  background: var(--lc-paper);
+  font-size: 13px;
+}
+
+.lc-panel-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lc-field-label,
+.lc-field > span {
+  color: var(--lc-muted);
+}
+
+.lc-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lc-sum-row {
+  display: flex;
+  gap: 4px;
+}
+
+.lc-sum-row select {
+  flex: 1;
+}
+
+.lc-panel .lc-sign-button {
+  width: 32px;
+  font-family: var(--lc-math-font);
+  font-size: 15px;
+}
+
+.lc-hint {
+  margin: 0;
+  color: var(--lc-muted);
+}
