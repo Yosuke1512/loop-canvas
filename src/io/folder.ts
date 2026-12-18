@@ -1,38 +1,56 @@
-// ブロックの中身を設計した子の図のファイル（親の図と同じフォルダにある）を開く。
-// ブラウザは、開いたファイルの場所から隣のファイルを開けないので、親の図があるフォルダへのアクセスを
-// 一度だけ許可してもらう（フォルダを選ぶダイアログは、親の図があるフォルダで開く）。
+// 作業フォルダ（アプリを開いたときに選ぶフォルダ）の中のファイルを扱う。
+// 左のファイルの一覧と、ブロックの中身を設計した子の図のファイル（親の図と同じフォルダにある）を開くのに使う。
+// フォルダを選ぶときに読み書きの許可をもらうので、中のファイルは確認なしに読み書きできる。
 
 import { withJsonExtension } from "./file";
 
 // File System Access API のフォルダを選ぶダイアログ（TypeScript の DOM 型にはまだ含まれていない）
-type DirectoryPicker = (options: {
-  id?: string;
-  mode?: "read" | "readwrite";
-  startIn?: FileSystemHandle;
-}) => Promise<FileSystemDirectoryHandle>;
+type DirectoryPicker = (options: { id?: string; mode?: "read" | "readwrite" }) => Promise<FileSystemDirectoryHandle>;
 
 const directoryPicker = (): DirectoryPicker | undefined =>
   (window as unknown as { showDirectoryPicker?: DirectoryPicker }).showDirectoryPicker?.bind(window);
 
 export const canUseFolders = () => directoryPicker() !== undefined;
 
-// file がフォルダ dir の直下にあるか
-export async function isFolderOf(dir: FileSystemDirectoryHandle, file: FileSystemFileHandle): Promise<boolean> {
-  return (await dir.resolve(file))?.length === 1;
-}
-
-// file があるフォルダを選んでもらう。キャンセルされたら undefined、違うフォルダなら例外
-export async function pickFolderOf(file: FileSystemFileHandle): Promise<FileSystemDirectoryHandle | undefined> {
+// 作業フォルダを選んでもらう。キャンセルされたら undefined
+export async function pickFolder(): Promise<FileSystemDirectoryHandle | undefined> {
   const picker = directoryPicker();
   if (!picker) throw new Error("このブラウザではフォルダを扱えません");
-  let dir: FileSystemDirectoryHandle;
   try {
-    dir = await picker({ id: "loop-canvas", mode: "readwrite", startIn: file });
+    return await picker({ id: "loop-canvas", mode: "readwrite" });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") return undefined;
     throw error;
   }
-  if (!(await isFolderOf(dir, file))) throw new Error(`${file.name} があるフォルダを選んでください`);
+}
+
+export type FolderEntry =
+  | { kind: "directory"; name: string; handle: FileSystemDirectoryHandle }
+  | { kind: "file"; name: string; handle: FileSystemFileHandle };
+
+const collator = new Intl.Collator("ja", { numeric: true });
+
+// フォルダの中身のうち、一覧に出すもの（フォルダと図のファイル .json）。フォルダを先に、名前の順に並べる。
+// . で始まるもの（.git など）は出さない
+export async function listFolder(dir: FileSystemDirectoryHandle): Promise<FolderEntry[]> {
+  const entries: FolderEntry[] = [];
+  for await (const handle of dir.values()) {
+    if (handle.name.startsWith(".")) continue;
+    if (handle.kind === "directory") {
+      entries.push({ kind: "directory", name: handle.name, handle: handle as FileSystemDirectoryHandle });
+    } else if (/\.json$/i.test(handle.name)) {
+      entries.push({ kind: "file", name: handle.name, handle: handle as FileSystemFileHandle });
+    }
+  }
+  return entries.sort((a, b) => (a.kind === b.kind ? collator.compare(a.name, b.name) : a.kind === "directory" ? -1 : 1));
+}
+
+// file があるフォルダ。作業フォルダ root の外にあれば undefined
+export async function folderOf(root: FileSystemDirectoryHandle, file: FileSystemFileHandle): Promise<FileSystemDirectoryHandle | undefined> {
+  const path = await root.resolve(file);
+  if (!path) return undefined;
+  let dir = root;
+  for (const name of path.slice(0, -1)) dir = await dir.getDirectoryHandle(name);
   return dir;
 }
 

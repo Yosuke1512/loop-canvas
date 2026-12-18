@@ -10,7 +10,7 @@ import { parseDiagram, serializeDiagram } from "../core/model/serialize";
 import type { BlockNode, Diagram, NodeKind, Point } from "../core/model/types";
 import { labelToTex } from "../core/tex/label";
 import { downloadBlob } from "../io/download";
-import { baseName, openFile, saveFile, saveFileAs, type DiagramFile } from "../io/file";
+import { baseName, openFile, readFile, saveFile, saveFileAs, type DiagramFile } from "../io/file";
 import { svgToPng } from "../io/png";
 import { diagramToSvg } from "../io/svg";
 import { PAPER } from "../render/svg";
@@ -31,13 +31,19 @@ import { useSaveShortcuts } from "./state/useSaveShortcuts";
 import { useUndoRedoShortcuts } from "./state/useUndoRedoShortcuts";
 import { useUnsavedChangesWarning } from "./state/useUnsavedChangesWarning";
 
-// ほかのペインから、この図を編集するための窓口（子の図を保存したときに、親の図のブロックの式を更新する）
-export type EditorHandle = { apply: (edit: (diagram: Diagram) => Diagram) => void };
+// 外から、このペインを操作するための窓口。
+// apply: 図を編集する（子の図を保存したときに、親の図のブロックの式を更新する）。open: 作業フォルダの一覧で選んだファイルを開く
+export type EditorHandle = {
+  apply: (edit: (diagram: Diagram) => Diagram) => void;
+  open: (file: FileSystemFileHandle) => void;
+};
 
 type Props = {
   ref?: Ref<EditorHandle>;
   initialDiagram: Diagram;
   initialFile: DiagramFile;
+  // 作業フォルダ。あればファイルは一覧から開くので「開く」は出さず、名前を付けて保存のダイアログはここで開く
+  folder?: FileSystemDirectoryHandle;
   active: boolean;
   // ヘッダの中の、操作ボタンを置く場所
   toolbarSlot: HTMLElement | null;
@@ -51,6 +57,8 @@ type Props = {
   // 親の図のペイン: 別のファイルを開く前の確認（false なら開かない）と、開いた後の知らせ
   confirmReplace?: () => boolean;
   onReplaced?: () => void;
+  // 開いている・保存先のファイルが変わったときの知らせ
+  onFileChange?: (file: DiagramFile) => void;
   // 子の図のペイン: 保存した図と、未保存の変更の有無の知らせ、ペインを閉じる
   onSaved?: (diagram: Diagram) => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -66,6 +74,7 @@ export function Editor({
   ref,
   initialDiagram,
   initialFile,
+  folder,
   active,
   toolbarSlot,
   split,
@@ -74,6 +83,7 @@ export function Editor({
   onOpenSubsystem,
   confirmReplace,
   onReplaced,
+  onFileChange,
   onSaved,
   onDirtyChange,
   onClose,
@@ -87,6 +97,7 @@ export function Editor({
   const [connecting, setConnecting] = useState(false);
   // 「上書き保存」の保存先（開いたファイルや、名前を付けて保存で選んだファイル）
   const [file, setFile] = useState<DiagramFile>(initialFile);
+  useEffect(() => onFileChange?.(file), [file, onFileChange]);
   // 最後に開いた・保存した時点の図。編集は新しい図を作るので、同じ図かどうかで未保存の変更があるかがわかる
   // （元に戻すで保存した時点に戻れば、変更なしに戻る）
   const [savedDiagram, setSavedDiagram] = useState<Diagram>(diagram);
@@ -95,7 +106,8 @@ export function Editor({
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
   const canvasRef = useRef<HTMLDivElement>(null);
   useUndoRedoShortcuts(actions.undo, actions.redo, active);
-  useImperativeHandle(ref, () => ({ apply: actions.apply }), [actions]);
+  // open は今の図・保存先を見るので、描画のたびに作り直す
+  useImperativeHandle(ref, () => ({ apply: actions.apply, open: (handle) => void open(handle) }));
 
   // ペインを分割した・閉じたときは、幅が変わるので図全体を表示し直す
   const wasSplit = useRef(split);
@@ -130,10 +142,12 @@ export function Editor({
     select([node.id]);
   };
 
-  const open = async () => {
+  // source がなければ、開くダイアログで選んでもらう
+  const open = async (source?: FileSystemFileHandle) => {
     if (linked || (confirmReplace && !confirmReplace())) return;
+    if (dirty && !window.confirm(`${file.name} に保存していない変更があります。保存せずに別の図を開きますか？`)) return;
     try {
-      const opened = await openFile();
+      const opened = source ? await readFile(source) : await openFile();
       if (!opened) return;
       const loaded = parseDiagram(opened.text);
       actions.apply(() => loaded);
@@ -151,7 +165,7 @@ export function Editor({
   const saveWith = async (write: typeof saveFile) => {
     const snapshot = diagram;
     try {
-      const saved = await write(serializeDiagram(snapshot), file);
+      const saved = await write(serializeDiagram(snapshot), file, folder);
       if (!saved) return;
       setFile(saved);
       setSavedDiagram(snapshot);
@@ -197,7 +211,7 @@ export function Editor({
             fileName={file.name}
             dirty={dirty}
             linked={linked}
-            onOpen={() => void open()}
+            onOpen={folder || linked ? undefined : () => void open()}
             onSave={save}
             onSaveAs={saveAs}
             onExport={(format) => void exportImage(format)}

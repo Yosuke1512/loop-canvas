@@ -1,4 +1,5 @@
-// 画面全体: 上端のヘッダと、図を編集するペイン。
+// 画面全体。開いたときは作業フォルダを選ぶ画面を出し、選んだら
+// 上端のヘッダ、左の作業フォルダの一覧、図を編集するペインを並べる。
 // ブロックのダブルクリックで、そのブロックの中身を設計する子の図を右のペインに開く。
 // 子の図を保存すると、その伝達関数を親の図のブロックの式に反映する。
 
@@ -10,9 +11,11 @@ import { parseDiagram, serializeDiagram } from "./core/model/serialize";
 import type { BlockNode, Diagram } from "./core/model/types";
 import { applySubsystemExpr, subsystemExpr, subsystemTemplate } from "./core/subsystem";
 import { DEFAULT_FILE_NAME, saveFile, type DiagramFile } from "./io/file";
-import { canUseFolders, isFolderOf, openInFolder, pickFolderOf, subsystemFileName, suggestedSubsystemName } from "./io/folder";
+import { folderOf, openInFolder, subsystemFileName, suggestedSubsystemName } from "./io/folder";
 import { ARROW_MARKERS } from "./render/svg";
 import { Editor, type EditorHandle } from "./ui/Editor";
+import { FileTree } from "./ui/panels/FileTree";
+import { StartScreen } from "./ui/StartScreen";
 
 type Pane = "main" | "sub";
 
@@ -22,12 +25,21 @@ type SubPane = { key: number; blockId: string; symbol: string; file: DiagramFile
 const showError = (error: unknown) => alert(error instanceof Error ? error.message : String(error));
 
 export function App() {
+  // 選んだ作業フォルダ（root がなければ、フォルダを使わずに始めた）
+  const [workspace, setWorkspace] = useState<{ root?: FileSystemDirectoryHandle }>();
+  if (!workspace) return <StartScreen onStart={(root) => setWorkspace({ root })} />;
+  return <Workbench root={workspace.root} />;
+}
+
+function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
   const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
   const [active, setActive] = useState<Pane>("main");
+  const [mainFile, setMainFile] = useState<DiagramFile>({ name: DEFAULT_FILE_NAME });
   const [sub, setSub] = useState<SubPane>();
   const [subDirty, setSubDirty] = useState(false);
-  // 親の図があるフォルダ（子の図のファイルを開くのに使う。一度選んでもらえば、以後は聞かない）
-  const folder = useRef<FileSystemDirectoryHandle>(undefined);
+  // 作業フォルダの一覧を読み込み直す合図（保存してファイルが増えたとき）
+  const [treeVersion, setTreeVersion] = useState(0);
+  const refreshTree = () => setTreeVersion((v) => v + 1);
   const main = useRef<EditorHandle>(null);
 
   const confirmCloseSub = () =>
@@ -45,20 +57,15 @@ export function App() {
         setActive("sub");
         return;
       }
-      if (!canUseFolders()) {
-        throw new Error("ブロックの中身を別の図で設計する機能は、Chrome や Edge など、ファイルを直接扱えるブラウザでのみ使えます");
+      if (!root) {
+        throw new Error("ブロックの中身を別の図で設計する機能は、Chrome や Edge などでフォルダを開いたときだけ使えます");
       }
       if (!mainFile.handle) {
         throw new Error("先にこの図を「名前を付けて保存」してください（中身の図は、この図と同じフォルダに保存します）");
       }
+      const dir = await folderOf(root, mainFile.handle);
+      if (!dir) throw new Error(`${mainFile.name} は作業フォルダ ${root.name} の外にあるため、中身の図を開けません`);
       if (!confirmCloseSub()) return;
-
-      let dir = folder.current;
-      if (!dir || !(await isFolderOf(dir, mainFile.handle))) {
-        dir = await pickFolderOf(mainFile.handle);
-        if (!dir) return;
-        folder.current = dir;
-      }
 
       let name = block.ref;
       if (!name) {
@@ -78,6 +85,7 @@ export function App() {
         // 新しい子の図は、このブロックと同じ伝達関数から始める
         diagram = subsystemTemplate(block);
         await saveFile(serializeDiagram(diagram), { name, handle: opened.handle });
+        refreshTree();
       } else {
         diagram = parseDiagram(opened.text);
       }
@@ -109,17 +117,32 @@ export function App() {
     main.current?.apply((d) => applySubsystemExpr(d, sub.blockId, sub.file.name, result.expr));
   };
 
+  // 一覧で選んだファイルを左のペインに開く（既に開いていれば、左のペインを操作対象にするだけ）
+  const openFromTree = async (handle: FileSystemFileHandle) => {
+    if (mainFile.handle && (await mainFile.handle.isSameEntry(handle))) setActive("main");
+    else main.current?.open(handle);
+  };
+
   return (
     <div className="lc-app">
       <header className="lc-header" ref={setToolbarSlot} />
       {/* 矢印の定義だけを置く、見えない SVG（両方のペインの信号線が参照する） */}
       <svg className="lc-defs" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<defs>${ARROW_MARKERS}</defs>` }} />
       <div className="lc-workspace">
+        {root && (
+          <FileTree
+            root={root}
+            selected={active === "sub" ? sub?.file.handle : mainFile.handle}
+            version={treeVersion}
+            onOpen={(handle) => void openFromTree(handle)}
+          />
+        )}
         <ReactFlowProvider>
           <Editor
             ref={main}
             initialDiagram={sampleDiagram}
             initialFile={{ name: DEFAULT_FILE_NAME }}
+            folder={root}
             active={active === "main"}
             toolbarSlot={toolbarSlot}
             split={sub !== undefined}
@@ -127,6 +150,8 @@ export function App() {
             onOpenSubsystem={(block, file) => void openSubsystem(block, file)}
             confirmReplace={confirmCloseSub}
             onReplaced={closeSub}
+            onFileChange={setMainFile}
+            onSaved={refreshTree}
           />
         </ReactFlowProvider>
         {sub && (
@@ -134,6 +159,7 @@ export function App() {
             <Editor
               initialDiagram={sub.diagram}
               initialFile={sub.file}
+              folder={root}
               active={active === "sub"}
               toolbarSlot={toolbarSlot}
               split

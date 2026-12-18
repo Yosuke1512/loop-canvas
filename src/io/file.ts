@@ -12,7 +12,11 @@ export const DEFAULT_FILE_NAME = "diagram.json";
 
 // File System Access API のダイアログと書き込みの許可（TypeScript の DOM 型にはまだ含まれていない）
 type FileTypes = { description: string; accept: Record<string, string[]> }[];
-type SaveFilePicker = (options: { suggestedName?: string; types?: FileTypes }) => Promise<FileSystemFileHandle>;
+type SaveFilePicker = (options: {
+  suggestedName?: string;
+  types?: FileTypes;
+  startIn?: FileSystemHandle;
+}) => Promise<FileSystemFileHandle>;
 type OpenFilePicker = (options: { types?: FileTypes; multiple?: boolean }) => Promise<FileSystemFileHandle[]>;
 type PermissionDescriptor = { mode: "read" | "readwrite" };
 type PermissionMethods = {
@@ -52,13 +56,18 @@ function chooseWithInput(): Promise<File | undefined> {
   });
 }
 
+// ファイルを読む（作業フォルダの一覧から開いたファイルなど）
+export async function readFile(handle: FileSystemFileHandle): Promise<{ text: string; file: DiagramFile }> {
+  return { text: await (await handle.getFile()).text(), file: { name: handle.name, handle } };
+}
+
 // 開く。キャンセルされたら undefined を返す
 export async function openFile(): Promise<{ text: string; file: DiagramFile } | undefined> {
   const picker = openPicker();
   if (picker) {
     try {
       const [handle] = await picker({ types: JSON_TYPES, multiple: false });
-      return { text: await (await handle.getFile()).text(), file: { name: handle.name, handle } };
+      return await readFile(handle);
     } catch (error) {
       if (isAbort(error)) return undefined;
       throw error;
@@ -85,12 +94,13 @@ async function writeTo(handle: FileSystemFileHandle, text: string) {
   await writable.close();
 }
 
-// 名前を付けて保存。キャンセルされたら undefined を返す
-export async function saveFileAs(text: string, current: DiagramFile): Promise<DiagramFile | undefined> {
+// 名前を付けて保存。保存ダイアログは今のファイルの場所（まだなければ startIn）で開く。キャンセルされたら undefined を返す
+export async function saveFileAs(text: string, current: DiagramFile, startIn?: FileSystemHandle): Promise<DiagramFile | undefined> {
   const picker = savePicker();
   if (picker) {
     try {
-      const handle = await picker({ suggestedName: current.name, types: JSON_TYPES });
+      const from = current.handle ?? startIn;
+      const handle = await picker({ suggestedName: current.name, types: JSON_TYPES, ...(from ? { startIn: from } : {}) });
       await writeTo(handle, text);
       return { name: handle.name, handle };
     } catch (error) {
@@ -107,12 +117,12 @@ export async function saveFileAs(text: string, current: DiagramFile): Promise<Di
 // 上書き保存。開いたファイルや名前を付けて保存したファイルがあれば、そこに上書きする。
 // まだ保存先がなければ、名前を付けて保存と同じく保存先を選ぶ（ダイアログを使えないブラウザでは、今の名前でダウンロードする）。
 // 保存した先を返し、キャンセルされたら undefined を返す
-export async function saveFile(text: string, current: DiagramFile): Promise<DiagramFile | undefined> {
+export async function saveFile(text: string, current: DiagramFile, startIn?: FileSystemHandle): Promise<DiagramFile | undefined> {
   if (current.handle) {
     await writeTo(current.handle, text);
     return current;
   }
-  if (savePicker()) return saveFileAs(text, current);
+  if (savePicker()) return saveFileAs(text, current, startIn);
   downloadBlob(jsonBlob(text), current.name);
   return current;
 }

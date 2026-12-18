@@ -5,9 +5,9 @@ import type { NodeKind } from "../../core/model/types";
 import {
   IconBlock,
   IconBranch,
+  IconFolder,
   IconImage,
   IconInput,
-  IconOpen,
   IconOutput,
   IconRedo,
   IconSave,
@@ -34,12 +34,13 @@ type Props = {
   fileName: string;
   // 保存していない変更があるか
   dirty: boolean;
-  // 子の図のペインでは、開く・名前を付けて保存を使えない（親の図との結び付きを保つため）
+  // 子の図のペインでは、名前を付けて保存を使えない（親の図との結び付きを保つため）
   linked?: boolean;
   onUndo: () => void;
   onRedo: () => void;
   onAdd: (kind: NodeKind) => void;
-  onOpen: () => void;
+  // 開くダイアログで開く（作業フォルダを開いているときは、一覧から開くので出さない）
+  onOpen?: () => void;
   onSave: () => void;
   onSaveAs: () => void;
   onExport: (format: "svg" | "png") => void;
@@ -71,10 +72,12 @@ export function Toolbar({
       </div>
 
       <div className="lc-toolbar-group" role="group" aria-label="ファイル">
-        <button type="button" onClick={onOpen} disabled={linked} title={linked ? LINKED_HINT : undefined}>
-          <IconOpen />
-          開く
-        </button>
+        {onOpen && (
+          <button type="button" onClick={onOpen}>
+            <IconFolder />
+            開く
+          </button>
+        )}
         <button type="button" onClick={onSave} title={`${fileName} に上書き保存 (Ctrl+S)`}>
           <IconSave />
           上書き保存
