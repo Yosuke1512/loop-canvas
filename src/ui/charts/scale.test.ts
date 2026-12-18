@@ -1,5 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { DB_STEPS, DEG_STEPS, decadeExponents, formatDecade, niceTicks } from "./scale";
+import {
+  DB_STEPS,
+  DEG_STEPS,
+  LOG_SLIDER,
+  decadeExponents,
+  formatDecade,
+  fromSliderPosition,
+  niceTicks,
+  toSliderPosition,
+} from "./scale";
+
+describe("パラメータのスライドバー", () => {
+  it("値の常用対数を位置にし、範囲の外や 0 以下は端に寄せる", () => {
+    expect(toSliderPosition(10)).toBeCloseTo(1);
+    expect(toSliderPosition(1e6)).toBe(LOG_SLIDER.max);
+    expect(toSliderPosition(0)).toBe(LOG_SLIDER.min);
+    expect(toSliderPosition(-5)).toBe(LOG_SLIDER.min);
+    expect(toSliderPosition(NaN)).toBe(LOG_SLIDER.min);
+  });
+
+  it("位置から、有効数字 3 桁の値にする", () => {
+    expect(fromSliderPosition(2)).toBe("100");
+    expect(fromSliderPosition(0.01)).toBe("1.02");
+    expect(fromSliderPosition(-1.5)).toBe("0.0316");
+  });
+});
 
 describe("niceTicks", () => {
   it("目盛りが多すぎない最小の間隔を選び、範囲を間隔の倍数に広げる", () => {

@@ -265,7 +265,7 @@ body,
 .lc-toolbar button,
 .lc-panel button,
 .lc-panel select,
-.lc-panel input:not([type="checkbox"]) {
+.lc-panel input:not([type="checkbox"], [type="range"]) {
   padding: 4px 8px;
   border: 1px solid var(--lc-border);
   border-radius: 4px;
@@ -390,18 +390,40 @@ body,
   gap: 6px 16px;
 }
 
-.lc-bode-param,
+.lc-bode-params {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 24px;
+}
+
+.lc-bode-param {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lc-bode-param input[type="range"] {
+  width: 160px;
+}
+
+.lc-bode-slider-hint {
+  flex-basis: 100%;
+  font-size: 12px;
+}
+
+.lc-bode-param-value,
 .lc-bode-range {
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
-.lc-panel .lc-bode-param input {
+.lc-panel .lc-bode-param-value input {
   width: 64px;
 }
 
-.lc-panel .lc-bode-param input[aria-invalid="true"] {
+.lc-panel .lc-bode-param-value input[aria-invalid="true"] {
   border-color: #dc2626;
 }
 

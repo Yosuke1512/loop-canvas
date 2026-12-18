@@ -36,3 +36,15 @@ export function formatDecade(k: number): string {
 
 // 有効数字 3 桁
 export const formatNumber = (v: number) => String(Number(v.toPrecision(3)));
+
+// パラメータのスライドバー。位置は値の常用対数で、10^LOG_SLIDER.min 〜 10^LOG_SLIDER.max を動かせる
+export const LOG_SLIDER = { min: -3, max: 3, step: 0.01 } as const;
+
+// 値 → スライドバーの位置。範囲の外は端に寄せ、0 以下や数値でないものは左端にする
+export function toSliderPosition(value: number): number {
+  if (!(value > 0)) return LOG_SLIDER.min;
+  return Math.min(LOG_SLIDER.max, Math.max(LOG_SLIDER.min, Math.log10(value)));
+}
+
+// スライドバーの位置 → 入力欄に入れる文字列（有効数字 3 桁）
+export const fromSliderPosition = (position: number) => formatNumber(10 ** position);

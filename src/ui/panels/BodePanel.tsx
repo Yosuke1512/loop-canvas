@@ -7,7 +7,14 @@ import { buildFrequencyModel } from "../../core/freq/model";
 import type { Poly } from "../../core/mason/poly";
 import type { Diagram } from "../../core/model/types";
 import { LogPlot } from "../charts/LogPlot";
-import { DB_STEPS, DEG_STEPS, formatNumber } from "../charts/scale";
+import {
+  DB_STEPS,
+  DEG_STEPS,
+  LOG_SLIDER,
+  formatNumber,
+  fromSliderPosition,
+  toSliderPosition,
+} from "../charts/scale";
 import { MathLabel } from "../math/MathLabel";
 import { Tex } from "../math/Tex";
 
@@ -50,6 +57,7 @@ export function BodePanel({ diagram, numerator, denominator, ratio, onClose }: P
     [model, valuesKey, invalid.length, range],
   );
 
+  const setParameter = (name: string, text: string) => setInputs((prev) => ({ ...prev, [name]: text }));
   const setRangeMin = (min: number) => setRange((r) => ({ min, max: Math.max(r.max, min + 1) }));
   const setRangeMax = (max: number) => setRange((r) => ({ min: Math.min(r.min, max - 1), max }));
 
@@ -73,23 +81,38 @@ export function BodePanel({ diagram, numerator, denominator, ratio, onClose }: P
         </p>
       ))}
 
+      {model && parameters.length > 0 && (
+        <div className="lc-bode-params">
+          {parameters.map((p) => (
+            <div key={p.name} className="lc-bode-param">
+              <label className="lc-bode-param-value">
+                <Tex tex={p.tex} size={15} />
+                <span>=</span>
+                <input
+                  inputMode="decimal"
+                  value={inputs[p.name] ?? "1"}
+                  aria-invalid={invalid.includes(p)}
+                  onChange={(event) => setParameter(p.name, event.currentTarget.value)}
+                />
+              </label>
+              <input
+                type="range"
+                min={LOG_SLIDER.min}
+                max={LOG_SLIDER.max}
+                step={LOG_SLIDER.step}
+                value={toSliderPosition(values.get(p.name) ?? 1)}
+                aria-label={`${p.name} のスライドバー`}
+                title="0.001〜1000（対数目盛り）"
+                onChange={(event) => setParameter(p.name, fromSliderPosition(Number(event.currentTarget.value)))}
+              />
+            </div>
+          ))}
+          <p className="lc-hint lc-bode-slider-hint">スライドバーは 0.001〜1000 の対数目盛り。0 や負の値は数値で入力してください</p>
+        </div>
+      )}
+
       {model && (
         <div className="lc-bode-controls">
-          {parameters.map((p) => (
-            <label key={p.name} className="lc-bode-param">
-              <Tex tex={p.tex} size={15} />
-              <span>=</span>
-              <input
-                inputMode="decimal"
-                value={inputs[p.name] ?? "1"}
-                aria-invalid={invalid.includes(p)}
-                onChange={(event) => {
-                  const text = event.currentTarget.value;
-                  setInputs((prev) => ({ ...prev, [p.name]: text }));
-                }}
-              />
-            </label>
-          ))}
           <label className="lc-bode-range">
             <span>ω</span>
             <select value={range.min} onChange={(event) => setRangeMin(Number(event.currentTarget.value))}>
@@ -111,7 +134,6 @@ export function BodePanel({ diagram, numerator, denominator, ratio, onClose }: P
           </label>
         </div>
       )}
-      {model && parameters.length === 0 && <p className="lc-hint">文字パラメータはありません</p>}
       {invalid.length > 0 && <p className="lc-error">パラメータには数値を入れてください</p>}
 
       {data && (
