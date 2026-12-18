@@ -20,6 +20,8 @@ export function niceTicks(min: number, max: number, steps: readonly number[], ma
 
 export const DB_STEPS = [1, 2, 5, 10, 20, 40, 50, 100] as const;
 export const DEG_STEPS = [15, 30, 45, 90, 180] as const;
+// 1, 2, 5 × 10^k（時間や応答の値の目盛り）
+export const GENERIC_STEPS = Array.from({ length: 13 }, (_, i) => i - 5).flatMap((k) => [1, 2, 5].map((m) => m * 10 ** k));
 
 // 10 のべき乗の目盛り（指数）
 export function decadeExponents(min: number, max: number): number[] {

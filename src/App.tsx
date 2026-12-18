@@ -24,7 +24,7 @@ import { nodeTypes } from "./ui/flow/nodes";
 import { useFlowBinding, type Highlight } from "./ui/flow/useFlowBinding";
 import { edgeTypes } from "./ui/flow/WireEdge";
 import { WireEditingContext, type WireEditing } from "./ui/flow/wireEditing";
-import { BodePanel } from "./ui/panels/BodePanel";
+import { AnalysisPanel } from "./ui/panels/AnalysisPanel";
 import { DerivationPanel } from "./ui/panels/DerivationPanel";
 import { PropertyPanel } from "./ui/panels/PropertyPanel";
 import { Toolbar } from "./ui/panels/Toolbar";
@@ -36,7 +36,7 @@ function Editor() {
   const { diagram, canUndo, canRedo, actions } = useDiagramHistory(sampleDiagram);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   const derivationState = useDerivation(diagram);
-  const [bodeOpen, setBodeOpen] = useState(false);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
   const { flowProps, selection, select, measured, routes } = useFlowBinding(diagram, actions, highlight);
   const { screenToFlowPosition, fitView } = useReactFlow();
   const [connecting, setConnecting] = useState(false);
@@ -151,19 +151,19 @@ function Editor() {
               diagram={diagram}
               state={derivationState}
               onHighlight={setHighlight}
-              bodeOpen={bodeOpen}
-              onToggleBode={() => setBodeOpen((open) => !open)}
+              analysisOpen={analysisOpen}
+              onToggleAnalysis={() => setAnalysisOpen((open) => !open)}
             />
           </Panel>
-          {bodeOpen && derivationState.derivation?.result && derivationState.ratio && (
+          {analysisOpen && derivationState.derivation?.result && derivationState.ratio && (
             <Panel position="bottom-center">
-              <BodePanel
+              <AnalysisPanel
                 diagram={diagram}
                 numerator={derivationState.derivation.result.numerator}
                 denominator={derivationState.derivation.result.denominator}
                 ratio={derivationState.ratio}
                 actions={actions}
-                onClose={() => setBodeOpen(false)}
+                onClose={() => setAnalysisOpen(false)}
               />
             </Panel>
           )}

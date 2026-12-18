@@ -359,75 +359,89 @@ body,
   color: var(--lc-muted);
 }
 
-.lc-panel .lc-bode-toggle {
+.lc-panel .lc-analysis-toggle {
   align-self: flex-start;
 }
 
 /* ---- ボード線図 ---- */
 
-.lc-bode {
+.lc-analysis {
   width: auto;
   max-height: calc(100vh - 60px);
   overflow-y: auto;
 }
 
-.lc-bode-header {
+.lc-analysis-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.lc-bode-header .lc-panel-title {
+.lc-analysis-header .lc-panel-title {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.lc-bode-controls {
+.lc-analysis-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 16px;
 }
 
-.lc-bode-params {
+.lc-analysis-params {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 24px;
 }
 
-.lc-bode-param {
+.lc-analysis-param {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.lc-bode-param input[type="range"] {
+.lc-analysis-param input[type="range"] {
   width: 160px;
 }
 
-.lc-bode-slider-hint {
+.lc-analysis-slider-hint {
   flex-basis: 100%;
   font-size: 12px;
 }
 
-.lc-bode-param-value,
-.lc-bode-range {
+.lc-analysis-param-value,
+.lc-analysis-range {
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
-.lc-panel .lc-bode-param-value input {
+.lc-panel .lc-analysis-param-value input,
+.lc-panel .lc-analysis-time {
   width: 64px;
 }
 
-.lc-panel .lc-bode-param-value input[aria-invalid="true"] {
+.lc-panel .lc-analysis-param-value input[aria-invalid="true"],
+.lc-panel .lc-analysis-time[aria-invalid="true"] {
   border-color: #dc2626;
 }
 
-.lc-bode-readout {
+/* 応答の種類のタブ */
+.lc-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.lc-panel .lc-tab[aria-selected="true"] {
+  border-color: var(--lc-selected);
+  background: var(--lc-selected);
+  color: var(--lc-paper);
+}
+
+.lc-analysis-readout {
   min-height: 1.4em;
   margin: 0;
   font-variant-numeric: tabular-nums;
@@ -438,8 +452,34 @@ body,
 }
 
 .lc-plot figcaption {
+  display: flex;
+  align-items: center;
+  gap: 16px;
   color: var(--lc-muted);
   font-size: 12px;
+}
+
+/* 凡例（系列が 2 本以上のとき）。文字は文字の色のまま、横の短い線で系列を示す */
+.lc-plot-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lc-ink);
+}
+
+.lc-plot-key {
+  display: inline-block;
+  width: 16px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.lc-plot-key--primary {
+  background: #2a78d6;
+}
+
+.lc-plot-key--muted {
+  background: #a3a29c;
 }
 
 .lc-plot svg {
@@ -470,10 +510,18 @@ body,
 
 .lc-plot-line {
   fill: none;
-  stroke: #2a78d6;
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
+}
+
+/* 応答は青、比べるための入力は灰色 */
+.lc-plot-line--primary {
+  stroke: #2a78d6;
+}
+
+.lc-plot-line--muted {
+  stroke: #a3a29c;
 }
 
 .lc-plot-hover line {
@@ -482,9 +530,16 @@ body,
 }
 
 .lc-plot-hover circle {
-  fill: #2a78d6;
   stroke: var(--lc-paper);
   stroke-width: 2;
+}
+
+.lc-plot-dot--primary {
+  fill: #2a78d6;
+}
+
+.lc-plot-dot--muted {
+  fill: #a3a29c;
 }
 
 .lc-plot-hit {
@@ -492,20 +547,20 @@ body,
   cursor: crosshair;
 }
 
-.lc-bode-axis {
+.lc-analysis-axis {
   font-size: 12px;
   text-align: center;
 }
 
-.lc-bode-table table {
+.lc-analysis-table table {
   margin-top: 6px;
   border-collapse: collapse;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
-.lc-bode-table th,
-.lc-bode-table td {
+.lc-analysis-table th,
+.lc-analysis-table td {
   padding: 2px 12px;
   border-bottom: 1px solid #ececec;
   text-align: right;

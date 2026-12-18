@@ -89,14 +89,14 @@ export function DerivationPanel({
   diagram,
   state,
   onHighlight,
-  bodeOpen,
-  onToggleBode,
+  analysisOpen,
+  onToggleAnalysis,
 }: {
   diagram: Diagram;
   state: DerivationState;
   onHighlight: (highlight: Highlight | null) => void;
-  bodeOpen: boolean;
-  onToggleBode: () => void;
+  analysisOpen: boolean;
+  onToggleAnalysis: () => void;
 }) {
   const { inputs, targets, input, target, setInputId, setTargetKey, derivation, ratio } = state;
   // 一度展開を押したら、以後は図が変わるたびに展開し直す
@@ -152,8 +152,8 @@ export function DerivationPanel({
             <Tex tex={`\\displaystyle ${ratio} = ${fractionTex(result.numerator, result.denominator)}`} size={RESULT_SIZE} />
           </div>
           {result.paths.length === 0 && <p className="lc-hint">入力から出力への経路がありません</p>}
-          <button type="button" className="lc-bode-toggle" onClick={onToggleBode}>
-            {bodeOpen ? "ボード線図を閉じる" : "ボード線図を表示"}
+          <button type="button" className="lc-analysis-toggle" onClick={onToggleAnalysis}>
+            {analysisOpen ? "ボード線図・応答を閉じる" : "ボード線図・応答を表示"}
           </button>
 
           <ExpandSection

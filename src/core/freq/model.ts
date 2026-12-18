@@ -1,11 +1,14 @@
-// 記号の形の伝達関数を、s と文字パラメータの値から数値で求められるようにする（ボード線図用）。
-// SymPy は使わず、各ブロックの式を複素数として直接計算する。
+// 記号の形の伝達関数を、文字パラメータの値を入れて数値で扱えるようにする（ボード線図と時間応答用）。
+// SymPy は使わず、各ブロックの式を直接計算する。
+//   evaluate: s に複素数を入れた値 T(s)（ボード線図）
+//   rational: 係数が数値の、s の多項式の比としての T(s)（時間応答）
 
 import { collectBlockExprs, symbolVariable, variablesOf, type ExprProblem } from "../expr/blocks";
 import type { Expr } from "../expr/parse";
 import type { Poly } from "../mason/poly";
 import type { Diagram } from "../model/types";
 import * as C from "./complex";
+import * as R from "./rational";
 
 export type Parameter = { name: string; tex: string };
 
@@ -14,27 +17,79 @@ export type FrequencyModel = {
   parameters: Parameter[];
   // T(s)。values にないパラメータは 1 とみなす
   evaluate: (s: C.Complex, values: ReadonlyMap<string, number>) => C.Complex;
+  // T(s) を s の多項式の比として求める。s の有理関数で表せない式（s を含む式の整数でない累乗など）では例外を投げる
+  rational: (values: ReadonlyMap<string, number>) => R.Rational;
 };
 
 const LAPLACE = "s";
 
-function evalExpr(expr: Expr, lookup: (name: string) => C.Complex): C.Complex {
+// 式を計算するための演算（複素数と有理関数で共通に使う）
+type Arithmetic<T> = {
+  constant: (c: number) => T;
+  variable: (name: string) => T;
+  add: (a: T, b: T) => T;
+  mul: (a: T, b: T) => T;
+  div: (a: T, b: T) => T;
+  neg: (a: T) => T;
+  pow: (base: T, exponent: Expr) => T;
+  powInt: (base: T, exponent: number) => T;
+};
+
+function evalExpr<T>(expr: Expr, ops: Arithmetic<T>): T {
   switch (expr.type) {
     case "num":
-      return C.complex(Number(expr.value));
+      return ops.constant(Number(expr.value));
     case "sym":
-      return lookup(expr.name);
+      return ops.variable(expr.name);
     case "add":
-      return expr.args.map((arg) => evalExpr(arg, lookup)).reduce(C.add);
+      return expr.args.map((arg) => evalExpr(arg, ops)).reduce(ops.add);
     case "mul":
-      return expr.args.map((arg) => evalExpr(arg, lookup)).reduce(C.mul);
+      return expr.args.map((arg) => evalExpr(arg, ops)).reduce(ops.mul);
     case "div":
-      return C.div(evalExpr(expr.num, lookup), evalExpr(expr.den, lookup));
+      return ops.div(evalExpr(expr.num, ops), evalExpr(expr.den, ops));
     case "pow":
-      return C.pow(evalExpr(expr.base, lookup), evalExpr(expr.exp, lookup));
+      return ops.pow(evalExpr(expr.base, ops), expr.exp);
     case "neg":
-      return C.neg(evalExpr(expr.arg, lookup));
+      return ops.neg(evalExpr(expr.arg, ops));
   }
+}
+
+const parameterValue = (values: ReadonlyMap<string, number>, name: string) => values.get(name) ?? 1;
+
+// s に複素数を入れて計算する。s を省略すると、s を含む式は扱えない（累乗の指数の計算用）
+function complexOps(values: ReadonlyMap<string, number>, s?: C.Complex): Arithmetic<C.Complex> {
+  const ops: Arithmetic<C.Complex> = {
+    constant: (c) => C.complex(c),
+    variable: (name) => {
+      if (name !== LAPLACE) return C.complex(parameterValue(values, name));
+      if (!s) throw new Error("累乗の指数に s を含む式は扱えません");
+      return s;
+    },
+    add: C.add,
+    mul: C.mul,
+    div: C.div,
+    neg: C.neg,
+    pow: (base, exponent) => C.pow(base, evalExpr(exponent, ops)),
+    powInt: (base, exponent) => C.pow(base, C.complex(exponent)),
+  };
+  return ops;
+}
+
+function rationalOps(values: ReadonlyMap<string, number>): Arithmetic<R.Rational> {
+  return {
+    constant: R.constant,
+    variable: (name) => (name === LAPLACE ? R.laplace : R.constant(parameterValue(values, name))),
+    add: R.add,
+    mul: R.mul,
+    div: R.div,
+    neg: R.neg,
+    pow: (base, exponent) => {
+      const e = evalExpr(exponent, complexOps(values));
+      if (e.im !== 0) throw new Error("累乗の指数が実数ではありません");
+      return R.pow(base, e.re);
+    },
+    powInt: R.pow,
+  };
 }
 
 const compareNames = (a: Parameter, b: Parameter) => a.name.localeCompare(b.name, "en", { numeric: true });
@@ -49,43 +104,49 @@ export function buildFrequencyModel(
 
   // 各ブロックの記号の値の求め方。式があれば式を計算し、なければ記号そのものをパラメータにする
   const parameters = new Map<string, string>();
-  const blockValues = new Map<string, (lookup: (name: string) => C.Complex) => C.Complex>();
+  const blocks = new Map<string, { expr: Expr } | { name: string }>();
   for (const term of [...numerator, ...denominator]) {
     for (const [symbol] of term.factors) {
-      if (blockValues.has(symbol)) continue;
+      if (blocks.has(symbol)) continue;
       const expr = exprs.get(symbol);
       if (expr) {
         variablesOf(expr, parameters);
-        blockValues.set(symbol, (lookup) => evalExpr(expr, lookup));
+        blocks.set(symbol, { expr });
       } else {
         const { name, tex } = symbolVariable(symbol);
         parameters.set(name, tex);
-        blockValues.set(symbol, (lookup) => lookup(name));
+        blocks.set(symbol, { name });
       }
     }
   }
   parameters.delete(LAPLACE);
 
-  const evalPoly = (poly: Poly, lookup: (name: string) => C.Complex) =>
-    poly.reduce(
+  function evalPoly<T>(poly: Poly, ops: Arithmetic<T>): T {
+    const block = (symbol: string) => {
+      const b = blocks.get(symbol)!;
+      return "expr" in b ? evalExpr(b.expr, ops) : ops.variable(b.name);
+    };
+    return poly.reduce(
       (sum, term) =>
-        C.add(
+        ops.add(
           sum,
-          term.factors.reduce(
-            (acc, [symbol, exponent]) => C.mul(acc, C.pow(blockValues.get(symbol)!(lookup), C.complex(exponent))),
-            C.complex(term.coef),
-          ),
+          term.factors.reduce((acc, [symbol, e]) => ops.mul(acc, ops.powInt(block(symbol), e)), ops.constant(term.coef)),
         ),
-      C.complex(0),
+      ops.constant(0),
     );
+  }
 
   return {
     problems,
     model: {
       parameters: [...parameters].map(([name, tex]) => ({ name, tex })).sort(compareNames),
       evaluate: (s, values) => {
-        const lookup = (name: string) => (name === LAPLACE ? s : C.complex(values.get(name) ?? 1));
-        return C.div(evalPoly(numerator, lookup), evalPoly(denominator, lookup));
+        const ops = complexOps(values, s);
+        return C.div(evalPoly(numerator, ops), evalPoly(denominator, ops));
+      },
+      rational: (values) => {
+        const ops = rationalOps(values);
+        return R.normalize(R.div(evalPoly(numerator, ops), evalPoly(denominator, ops)));
       },
     },
   };
