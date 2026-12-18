@@ -15,6 +15,7 @@ import { sampleDiagram } from "./core/model/sample";
 import { parseDiagram, serializeDiagram } from "./core/model/serialize";
 import type { NodeKind, Point } from "./core/model/types";
 import { downloadBlob } from "./io/download";
+import { DEFAULT_FILE_NAME, baseName, saveFile, saveFileAs, type DiagramFile } from "./io/file";
 import { svgToPng } from "./io/png";
 import { diagramToSvg } from "./io/svg";
 import { ARROW_MARKERS, PAPER } from "./render/svg";
@@ -35,6 +36,8 @@ function Editor() {
   const { flowProps, selection, select, measured, routes } = useFlowBinding(diagram, actions, highlight);
   const { screenToFlowPosition, fitView } = useReactFlow();
   const [connecting, setConnecting] = useState(false);
+  // 「保存」の保存先（開いたファイルの名前や、名前を付けて保存で選んだファイル）
+  const [file, setFile] = useState<DiagramFile>({ name: DEFAULT_FILE_NAME });
   const canvasRef = useRef<HTMLDivElement>(null);
   useUndoRedoShortcuts(actions.undo, actions.redo);
 
@@ -61,26 +64,40 @@ function Editor() {
     select([node.id]);
   };
 
-  const open = async (file: File) => {
+  const showError = (error: unknown) => alert(error instanceof Error ? error.message : String(error));
+
+  const open = async (source: File) => {
     try {
-      const loaded = parseDiagram(await file.text());
+      const loaded = parseDiagram(await source.text());
       actions.apply(() => loaded);
+      setFile({ name: source.name });
       select([]);
       requestAnimationFrame(() => void fitView({ padding: 0.2 }));
     } catch (error) {
-      alert(error instanceof Error ? error.message : String(error));
+      showError(error);
     }
   };
 
-  const save = () => downloadBlob(new Blob([serializeDiagram(diagram)], { type: "application/json" }), "diagram.json");
+  const save = () => saveFile(serializeDiagram(diagram), file).catch(showError);
 
+  const saveAs = async () => {
+    try {
+      const saved = await saveFileAs(serializeDiagram(diagram), file);
+      if (saved) setFile(saved);
+    } catch (error) {
+      showError(error);
+    }
+  };
+
+  // 書き出す画像は、図のファイルと同じ名前にする
   const exportImage = async (format: "svg" | "png") => {
+    const name = `${baseName(file.name)}.${format}`;
     if (format === "svg") {
       const image = diagramToSvg(diagram, measured, routes);
-      downloadBlob(new Blob([image.svg], { type: "image/svg+xml" }), "diagram.svg");
+      downloadBlob(new Blob([image.svg], { type: "image/svg+xml" }), name);
     } else {
       const image = diagramToSvg(diagram, measured, routes, { background: PAPER });
-      downloadBlob(await svgToPng(image), "diagram.png");
+      downloadBlob(await svgToPng(image), name);
     }
   };
 
@@ -117,8 +134,10 @@ function Editor() {
               onUndo={actions.undo}
               onRedo={actions.redo}
               onAdd={add}
-              onOpen={(file) => void open(file)}
-              onSave={save}
+              fileName={file.name}
+              onOpen={(source) => void open(source)}
+              onSave={() => void save()}
+              onSaveAs={() => void saveAs()}
               onExport={(format) => void exportImage(format)}
             />
           </Panel>

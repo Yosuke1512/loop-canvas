@@ -248,6 +248,20 @@ body,
   width: 8px;
 }
 
+/* 「保存」の保存先のファイル名。キャンバスの背景に直接載るので、ボタンと同じく白地にする */
+.lc-file-name {
+  max-width: 180px;
+  overflow: hidden;
+  padding: 4px 8px;
+  border: 1px dashed var(--lc-border);
+  border-radius: 4px;
+  background: var(--lc-paper);
+  color: var(--lc-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .lc-toolbar button,
 .lc-panel button,
 .lc-panel select,
