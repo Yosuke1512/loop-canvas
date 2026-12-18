@@ -6,6 +6,7 @@ import {
   moveNodes,
   removeElements,
   removeSumInput,
+  setParameter,
   updateNode,
   updateSumInput,
   updateWire,
@@ -96,6 +97,20 @@ describe("canConnect / connect", () => {
 
   it("つなげないときは同じ図を返す", () => {
     expect(connect(sampleDiagram, port("g", "in"), port("s", "out"))).toBe(sampleDiagram);
+  });
+});
+
+describe("setParameter", () => {
+  it("文字パラメータの値を設定する", () => {
+    const set = setParameter(sampleDiagram, "K", 10);
+    expect(set.parameters).toEqual({ K: 10 });
+    expect(setParameter(set, "T", 2).parameters).toEqual({ K: 10, T: 2 });
+  });
+
+  it("いまの値と同じなら同じ図を返す（未設定は 1 とみなす）", () => {
+    expect(setParameter(sampleDiagram, "K", 1)).toBe(sampleDiagram);
+    const set = setParameter(sampleDiagram, "K", 10);
+    expect(setParameter(set, "K", 10)).toBe(set);
   });
 });
 

@@ -69,6 +69,14 @@ export function parseDiagram(text: string): Diagram {
     fail("ファイル全体");
   }
 
+  const parameters = json.parameters;
+  if (
+    parameters !== undefined &&
+    !(isObj(parameters) && Object.values(parameters).every((v) => typeof v === "number" && Number.isFinite(v)))
+  ) {
+    fail("parameters");
+  }
+
   const nodes = json.nodes.map((node, i) => checkNode(node, `nodes[${i}]`));
   const wires = json.wires.map((wire, i) => checkWire(wire, `wires[${i}]`));
 
@@ -82,5 +90,5 @@ export function parseDiagram(text: string): Diagram {
     if (!to || portDirection(to, wire.to.port) !== "in") fail(`wires[${i}].to`);
   });
 
-  return { version: 1, nodes, wires };
+  return { version: 1, nodes, wires, ...(parameters ? { parameters: parameters as Record<string, number> } : {}) };
 }

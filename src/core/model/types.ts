@@ -7,7 +7,11 @@ export type Diagram = {
   version: 1;
   nodes: DiagramNode[];
   wires: Wire[];
+  // 文字パラメータ（K, T など）の数値。ボード線図で使う。ないものは 1 とみなす
+  parameters?: Record<string, number>;
 };
+
+export const DEFAULT_PARAMETER_VALUE = 1;
 
 // position はノードの中心座標。
 export type InputNode = { id: string; kind: "input"; label: string; position: Point };

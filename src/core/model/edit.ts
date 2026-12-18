@@ -3,6 +3,7 @@
 import { nextId } from "./factory";
 import { portDirection } from "./ports";
 import {
+  DEFAULT_PARAMETER_VALUE,
   sumInputIndex,
   sumInputPortId,
   type Diagram,
@@ -68,6 +69,12 @@ export function updateWire(diagram: Diagram, id: string, patch: Partial<Pick<Wir
     return { ...wire, ...patch };
   });
   return changed ? { ...diagram, wires } : diagram;
+}
+
+// 文字パラメータの値を設定する。いまの値（未設定なら 1）と同じなら同じ図を返す
+export function setParameter(diagram: Diagram, name: string, value: number): Diagram {
+  if ((diagram.parameters?.[name] ?? DEFAULT_PARAMETER_VALUE) === value) return diagram;
+  return { ...diagram, parameters: { ...diagram.parameters, [name]: value } };
 }
 
 const samePort = (a: PortRef, b: PortRef) => a.nodeId === b.nodeId && a.port === b.port;

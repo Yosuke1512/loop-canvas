@@ -1,11 +1,14 @@
 // 選んでいる伝達関数のボード線図。文字パラメータの値と、角周波数の範囲を指定して描く。
+// パラメータの値は図（Diagram.parameters）に持ち、図と一緒に保存し、元に戻す／やり直すの対象にする。
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { POINTS_PER_DECADE, bode } from "../../core/freq/bode";
 import { complex } from "../../core/freq/complex";
 import { buildFrequencyModel } from "../../core/freq/model";
 import type { Poly } from "../../core/mason/poly";
-import type { Diagram } from "../../core/model/types";
+import { setParameter } from "../../core/model/edit";
+import { DEFAULT_PARAMETER_VALUE, type Diagram } from "../../core/model/types";
+import type { DiagramActions } from "../state/useDiagramHistory";
 import { LogPlot } from "../charts/LogPlot";
 import {
   DB_STEPS,
@@ -25,39 +28,73 @@ const MAX_DB_SPAN = 160;
 
 const decadeLabel = (k: number) => (k < 0 ? (10 ** k).toFixed(-k) : String(10 ** k));
 
+const isNumber = (text: string) => text.trim() !== "" && Number.isFinite(Number(text));
+
 type Props = {
   diagram: Diagram;
   numerator: Poly;
   denominator: Poly;
   ratio: string; // 例: \frac{Y(s)}{R(s)}
+  actions: DiagramActions;
   onClose: () => void;
 };
 
-export function BodePanel({ diagram, numerator, denominator, ratio, onClose }: Props) {
+export function BodePanel({ diagram, numerator, denominator, ratio, actions, onClose }: Props) {
   const { model, problems } = useMemo(
     () => buildFrequencyModel(diagram, numerator, denominator),
     [diagram, numerator, denominator],
   );
-  // パラメータの値（入力中の文字列のまま持つ）。未入力は 1
-  const [inputs, setInputs] = useState<Record<string, string>>({});
+  // 入力欄で入力中の文字列。確定（フォーカスが外れる・Enter）までは図に書き込まず、グラフだけに反映する
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  // Esc で取り消したときは、続くフォーカスの外れで確定しない
+  const cancelled = useRef<string | undefined>(undefined);
   const [range, setRange] = useState({ min: -2, max: 3 });
   const [hover, setHover] = useState<number>();
 
   const parameters = model?.parameters ?? [];
-  const values = new Map(parameters.map((p) => [p.name, Number(inputs[p.name] ?? "1")]));
-  const invalid = parameters.filter((p) => !Number.isFinite(values.get(p.name)) || (inputs[p.name] ?? "1").trim() === "");
+  const saved = (name: string) => diagram.parameters?.[name] ?? DEFAULT_PARAMETER_VALUE;
+  // 入力中の文字列が数値として読めればそれを、読めなければ保存済みの値を使う
+  const values = new Map(
+    parameters.map((p) => {
+      const draft = drafts[p.name];
+      return [p.name, draft !== undefined && isNumber(draft) ? Number(draft) : saved(p.name)];
+    }),
+  );
+  const invalid = parameters.filter((p) => drafts[p.name] !== undefined && !isNumber(drafts[p.name]));
   const valuesKey = JSON.stringify([...values]);
 
   const data = useMemo(
-    () =>
-      model && invalid.length === 0
-        ? bode((w) => model.evaluate(complex(0, w), values), 10 ** range.min, 10 ** range.max)
-        : undefined,
+    () => (model ? bode((w) => model.evaluate(complex(0, w), values), 10 ** range.min, 10 ** range.max) : undefined),
     // values は valuesKey から決まる
-    [model, valuesKey, invalid.length, range],
+    [model, valuesKey, range],
   );
 
-  const setParameter = (name: string, text: string) => setInputs((prev) => ({ ...prev, [name]: text }));
+  const setDraft = (name: string, text: string | undefined) =>
+    setDrafts((prev) => {
+      const next = { ...prev };
+      if (text === undefined) delete next[name];
+      else next[name] = text;
+      return next;
+    });
+
+  const commit = (name: string) => {
+    const text = drafts[name];
+    setDraft(name, undefined);
+    if (text !== undefined && isNumber(text)) actions.apply((d) => setParameter(d, name, Number(text)));
+  };
+
+  // スライドバーのドラッグ 1 回分を、1 回の編集として履歴に積む
+  const batchUntilPointerUp = () => {
+    actions.begin();
+    const end = () => {
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      actions.end();
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
+
   const setRangeMin = (min: number) => setRange((r) => ({ min, max: Math.max(r.max, min + 1) }));
   const setRangeMax = (max: number) => setRange((r) => ({ min: Math.min(r.min, max - 1), max }));
 
@@ -90,9 +127,24 @@ export function BodePanel({ diagram, numerator, denominator, ratio, onClose }: P
                 <span>=</span>
                 <input
                   inputMode="decimal"
-                  value={inputs[p.name] ?? "1"}
+                  value={drafts[p.name] ?? String(saved(p.name))}
                   aria-invalid={invalid.includes(p)}
-                  onChange={(event) => setParameter(p.name, event.currentTarget.value)}
+                  onChange={(event) => setDraft(p.name, event.currentTarget.value)}
+                  onBlur={() => {
+                    if (cancelled.current === p.name) {
+                      cancelled.current = undefined;
+                      return;
+                    }
+                    commit(p.name);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                    if (event.key === "Escape") {
+                      cancelled.current = p.name;
+                      setDraft(p.name, undefined);
+                      event.currentTarget.blur();
+                    }
+                  }}
                 />
               </label>
               <input
@@ -100,14 +152,21 @@ export function BodePanel({ diagram, numerator, denominator, ratio, onClose }: P
                 min={LOG_SLIDER.min}
                 max={LOG_SLIDER.max}
                 step={LOG_SLIDER.step}
-                value={toSliderPosition(values.get(p.name) ?? 1)}
+                value={toSliderPosition(values.get(p.name) ?? DEFAULT_PARAMETER_VALUE)}
                 aria-label={`${p.name} のスライドバー`}
                 title="0.001〜1000（対数目盛り）"
-                onChange={(event) => setParameter(p.name, fromSliderPosition(Number(event.currentTarget.value)))}
+                onPointerDown={batchUntilPointerUp}
+                onChange={(event) => {
+                  const value = Number(fromSliderPosition(Number(event.currentTarget.value)));
+                  setDraft(p.name, undefined);
+                  actions.apply((d) => setParameter(d, p.name, value));
+                }}
               />
             </div>
           ))}
-          <p className="lc-hint lc-bode-slider-hint">スライドバーは 0.001〜1000 の対数目盛り。0 や負の値は数値で入力してください</p>
+          <p className="lc-hint lc-bode-slider-hint">
+            値は図と一緒に保存されます。スライドバーは 0.001〜1000 の対数目盛り。0 や負の値は数値で入力してください
+          </p>
         </div>
       )}
 

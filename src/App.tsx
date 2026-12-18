@@ -162,6 +162,7 @@ function Editor() {
                 numerator={derivationState.derivation.result.numerator}
                 denominator={derivationState.derivation.result.denominator}
                 ratio={derivationState.ratio}
+                actions={actions}
                 onClose={() => setBodeOpen(false)}
               />
             </Panel>

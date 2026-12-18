@@ -7,6 +7,16 @@ describe("serializeDiagram / parseDiagram", () => {
     expect(parseDiagram(serializeDiagram(sampleDiagram))).toEqual(sampleDiagram);
   });
 
+  it("文字パラメータの値も保存・読込する", () => {
+    const withParameters = { ...sampleDiagram, parameters: { K: 10, T_1: 0.5 } };
+    expect(parseDiagram(serializeDiagram(withParameters))).toEqual(withParameters);
+  });
+
+  it("文字パラメータの値が数値でなければエラーにする", () => {
+    const broken = { ...sampleDiagram, parameters: { K: "10" } };
+    expect(() => parseDiagram(JSON.stringify(broken))).toThrow("parameters");
+  });
+
   it("JSON でなければエラーにする", () => {
     expect(() => parseDiagram("not json")).toThrow("JSON ではありません");
   });
