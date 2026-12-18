@@ -575,6 +575,26 @@ body,
   fill: #a3a29c;
 }
 
+/* ナイキスト線図の目印: 単位円（|T| = 1）、-1 の点、ω が増える向きの矢印 */
+.lc-nyquist-unit-circle {
+  fill: none;
+  stroke: #d6d5d0;
+  stroke-width: 1;
+}
+
+.lc-nyquist-critical {
+  fill: var(--lc-ink);
+}
+
+.lc-nyquist-arrow {
+  fill: #2a78d6;
+}
+
+.lc-nyquist-hover {
+  stroke: var(--lc-paper);
+  stroke-width: 2;
+}
+
 .lc-plot-hit {
   fill: transparent;
   cursor: crosshair;

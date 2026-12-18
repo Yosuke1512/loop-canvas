@@ -1,4 +1,4 @@
-// 選んでいる伝達関数の応答（ボード線図、ステップ応答、ランプ応答、インパルス応答）。
+// 選んでいる伝達関数の応答（ボード線図、ナイキスト線図、ステップ応答、ランプ応答、インパルス応答）。
 // 文字パラメータの値は図（Diagram.parameters）に持ち、図と一緒に保存し、元に戻す／やり直すの対象にする。
 
 import { useMemo, useRef, useState } from "react";
@@ -6,11 +6,13 @@ import { POINTS_PER_DECADE, bode } from "../../core/freq/bode";
 import { analyzeResponse, type ResponseAnalysis } from "../../core/freq/characteristics";
 import { complex, type Complex } from "../../core/freq/complex";
 import { buildFrequencyModel, type FrequencyModel } from "../../core/freq/model";
+import { NYQUIST_POINTS_PER_DECADE, nyquist, nyquistExtent } from "../../core/freq/nyquist";
 import { timeResponse, type ResponseKind } from "../../core/freq/time";
 import type { Poly } from "../../core/mason/poly";
 import { setParameter } from "../../core/model/edit";
 import { DEFAULT_PARAMETER_VALUE, type Diagram } from "../../core/model/types";
 import { LinePlot } from "../charts/LinePlot";
+import { NyquistPlot } from "../charts/NyquistPlot";
 import {
   DB_STEPS,
   DEG_STEPS,
@@ -24,9 +26,10 @@ import { MathLabel } from "../math/MathLabel";
 import { Tex } from "../math/Tex";
 import type { DiagramActions } from "../state/useDiagramHistory";
 
-type Tab = "bode" | ResponseKind;
+type Tab = "bode" | "nyquist" | ResponseKind;
 const TABS: { id: Tab; label: string }[] = [
   { id: "bode", label: "ボード線図" },
+  { id: "nyquist", label: "ナイキスト線図" },
   { id: "step", label: "ステップ応答" },
   { id: "ramp", label: "ランプ応答" },
   { id: "impulse", label: "インパルス応答" },
@@ -47,6 +50,37 @@ type Values = ReadonlyMap<string, number>;
 
 type DecadeRange = { min: number; max: number };
 
+type SetRange = (update: (range: DecadeRange) => DecadeRange) => void;
+
+// 角周波数の範囲の選択欄（ボード線図とナイキスト線図で共通）
+function FrequencyRange({ range, setRange }: { range: DecadeRange; setRange: SetRange }) {
+  const setRangeMin = (min: number) => setRange((r) => ({ min, max: Math.max(r.max, min + 1) }));
+  const setRangeMax = (max: number) => setRange((r) => ({ min: Math.min(r.min, max - 1), max }));
+  return (
+    <div className="lc-analysis-controls">
+      <label className="lc-analysis-range">
+        <span>ω</span>
+        <select value={range.min} onChange={(event) => setRangeMin(Number(event.currentTarget.value))}>
+          {DECADES.slice(0, -1).map((k) => (
+            <option key={k} value={k}>
+              {decadeLabel(k)}
+            </option>
+          ))}
+        </select>
+        <span>〜</span>
+        <select value={range.max} onChange={(event) => setRangeMax(Number(event.currentTarget.value))}>
+          {DECADES.slice(1).map((k) => (
+            <option key={k} value={k}>
+              {decadeLabel(k)}
+            </option>
+          ))}
+        </select>
+        <span>rad/s</span>
+      </label>
+    </div>
+  );
+}
+
 function BodeView({
   model,
   values,
@@ -58,7 +92,7 @@ function BodeView({
   values: Values;
   valuesKey: string;
   range: DecadeRange;
-  setRange: (update: (range: DecadeRange) => DecadeRange) => void;
+  setRange: SetRange;
 }) {
   const [hover, setHover] = useState<number>();
   const data = useMemo(
@@ -66,34 +100,12 @@ function BodeView({
     // values は valuesKey から決まる
     [model, valuesKey, range],
   );
-  const setRangeMin = (min: number) => setRange((r) => ({ min, max: Math.max(r.max, min + 1) }));
-  const setRangeMax = (max: number) => setRange((r) => ({ min: Math.min(r.min, max - 1), max }));
   // 数値の表: 1/4 decade ごと
   const tableRows = data.w.map((_, i) => i).filter((i) => i % (POINTS_PER_DECADE / 4) === 0);
 
   return (
     <>
-      <div className="lc-analysis-controls">
-        <label className="lc-analysis-range">
-          <span>ω</span>
-          <select value={range.min} onChange={(event) => setRangeMin(Number(event.currentTarget.value))}>
-            {DECADES.slice(0, -1).map((k) => (
-              <option key={k} value={k}>
-                {decadeLabel(k)}
-              </option>
-            ))}
-          </select>
-          <span>〜</span>
-          <select value={range.max} onChange={(event) => setRangeMax(Number(event.currentTarget.value))}>
-            {DECADES.slice(1).map((k) => (
-              <option key={k} value={k}>
-                {decadeLabel(k)}
-              </option>
-            ))}
-          </select>
-          <span>rad/s</span>
-        </label>
-      </div>
+      <FrequencyRange range={range} setRange={setRange} />
       <p className="lc-analysis-readout">
         {hover === undefined
           ? "グラフにマウスを乗せると、その周波数での値を表示します"
@@ -139,6 +151,76 @@ function BodeView({
                 <td>{formatNumber(data.w[i])}</td>
                 <td>{Number.isFinite(data.magnitudeDb[i]) ? data.magnitudeDb[i].toFixed(2) : "—"}</td>
                 <td>{Number.isFinite(data.phaseDeg[i]) ? data.phaseDeg[i].toFixed(1) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </>
+  );
+}
+
+function NyquistView({
+  model,
+  values,
+  valuesKey,
+  range,
+  setRange,
+}: {
+  model: FrequencyModel;
+  values: Values;
+  valuesKey: string;
+  range: DecadeRange;
+  setRange: SetRange;
+}) {
+  const [hover, setHover] = useState<number>();
+  const data = useMemo(
+    () => nyquist((w) => model.evaluate(complex(0, w), values), 10 ** range.min, 10 ** range.max),
+    // values は valuesKey から決まる
+    [model, valuesKey, range],
+  );
+  const extent = useMemo(() => nyquistExtent(data), [data]);
+  // 数値の表: 1/4 decade ごと
+  const tableRows = data.w.map((_, i) => i).filter((i) => i % (NYQUIST_POINTS_PER_DECADE / 4) === 0);
+  const point = (i: number) => {
+    const [re, im] = [data.re[i], data.im[i]];
+    if (!Number.isFinite(re) || !Number.isFinite(im)) return "求められません";
+    const magnitude = Math.hypot(re, im);
+    const phase = (Math.atan2(im, re) * 180) / Math.PI;
+    return `Re ${formatNumber(re)}　Im ${formatNumber(im)}　|T| ${formatNumber(magnitude)}（${(20 * Math.log10(magnitude)).toFixed(2)} dB）　∠T ${phase.toFixed(1)}°`;
+  };
+
+  return (
+    <>
+      <FrequencyRange range={range} setRange={setRange} />
+      <p className="lc-analysis-readout">
+        {hover === undefined
+          ? "グラフにマウスを乗せると、最も近い点の値を表示します"
+          : `ω = ${formatNumber(data.w[hover])} rad/s　${point(hover)}`}
+      </p>
+      <NyquistPlot data={data} extent={extent} hover={hover} onHover={setHover} />
+      <p className="lc-hint lc-analysis-axis">
+        横軸は実部 Re、縦軸は虚部 Im。矢印は ω が増える向き。灰色の円は |T| = 1
+      </p>
+      <p className="lc-hint">
+        ナイキストの安定判別（-1 の点の周りの回り方）には、開ループ伝達関数を選んでください。ここでは選んでいる入出力の伝達関数を描いています
+      </p>
+      <details className="lc-analysis-table">
+        <summary>数値の表</summary>
+        <table>
+          <thead>
+            <tr>
+              <th>ω [rad/s]</th>
+              <th>実部 Re</th>
+              <th>虚部 Im</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tableRows.map((i) => (
+              <tr key={i}>
+                <td>{formatNumber(data.w[i])}</td>
+                <td>{formatValue(data.re[i])}</td>
+                <td>{formatValue(data.im[i])}</td>
               </tr>
             ))}
           </tbody>
@@ -493,6 +575,8 @@ export function AnalysisPanel({ diagram, numerator, denominator, ratio, actions,
       {model &&
         (tab === "bode" ? (
           <BodeView model={model} values={values} valuesKey={valuesKey} range={range} setRange={setRange} />
+        ) : tab === "nyquist" ? (
+          <NyquistView model={model} values={values} valuesKey={valuesKey} range={range} setRange={setRange} />
         ) : (
           <TimeView
             key={tab}
