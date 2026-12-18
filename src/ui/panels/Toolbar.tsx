@@ -25,6 +25,8 @@ const PALETTE: { kind: NodeKind; label: string; icon: ComponentType }[] = [
   { kind: "branch", label: "引き出し点", icon: IconBranch },
 ];
 
+const LINKED_HINT = "中身の図のペインでは使えません（左のペインで操作してください）";
+
 type Props = {
   canUndo: boolean;
   canRedo: boolean;
@@ -32,6 +34,8 @@ type Props = {
   fileName: string;
   // 保存していない変更があるか
   dirty: boolean;
+  // 子の図のペインでは、開く・名前を付けて保存を使えない（親の図との結び付きを保つため）
+  linked?: boolean;
   onUndo: () => void;
   onRedo: () => void;
   onAdd: (kind: NodeKind) => void;
@@ -46,6 +50,7 @@ export function Toolbar({
   canRedo,
   fileName,
   dirty,
+  linked = false,
   onUndo,
   onRedo,
   onAdd,
@@ -66,7 +71,7 @@ export function Toolbar({
       </div>
 
       <div className="lc-toolbar-group" role="group" aria-label="ファイル">
-        <button type="button" onClick={onOpen}>
+        <button type="button" onClick={onOpen} disabled={linked} title={linked ? LINKED_HINT : undefined}>
           <IconOpen />
           開く
         </button>
@@ -74,7 +79,12 @@ export function Toolbar({
           <IconSave />
           上書き保存
         </button>
-        <button type="button" onClick={onSaveAs} title="名前を付けて保存 (Ctrl+Shift+S)">
+        <button
+          type="button"
+          onClick={onSaveAs}
+          disabled={linked}
+          title={linked ? LINKED_HINT : "名前を付けて保存 (Ctrl+Shift+S)"}
+        >
           <IconSaveAs />
           名前を付けて保存
         </button>

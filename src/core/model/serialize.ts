@@ -27,7 +27,13 @@ function checkNode(v: unknown, where: string): DiagramNode {
       if (typeof v.label !== "string") fail(where);
       break;
     case "block":
-      if (typeof v.symbol !== "string" || typeof v.flipped !== "boolean" || !isOptionalString(v.expr)) fail(where);
+      if (
+        typeof v.symbol !== "string" ||
+        typeof v.flipped !== "boolean" ||
+        !isOptionalString(v.expr) ||
+        !isOptionalString(v.ref)
+      )
+        fail(where);
       break;
     case "sum":
       if (

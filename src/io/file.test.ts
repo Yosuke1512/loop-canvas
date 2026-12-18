@@ -19,3 +19,18 @@ describe("baseName", () => {
     expect(baseName(".json")).toBe("diagram");
   });
 });
+
+describe("subsystemFileName", () => {
+  it("同じフォルダのファイル名だけを受け付け、.json を付ける", async () => {
+    const { subsystemFileName, suggestedSubsystemName } = await import("./folder");
+    expect(subsystemFileName("sub")).toBe("sub.json");
+    expect(subsystemFileName(" sub.json ")).toBe("sub.json");
+    expect(subsystemFileName("dir/sub.json")).toBeUndefined();
+    expect(subsystemFileName("..\\sub")).toBeUndefined();
+    expect(subsystemFileName(".hidden")).toBeUndefined();
+    expect(subsystemFileName("  ")).toBeUndefined();
+    expect(suggestedSubsystemName("G_{1}")).toBe("G_1.json");
+    expect(suggestedSubsystemName("\\omega")).toBe("omega.json");
+    expect(suggestedSubsystemName("{}")).toBe("subsystem.json");
+  });
+});

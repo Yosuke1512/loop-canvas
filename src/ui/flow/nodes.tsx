@@ -43,7 +43,10 @@ function OutputNodeView({ data }: NodeProps<OutputFlowNode>) {
 
 function BlockNodeView({ data }: NodeProps<BlockFlowNode>) {
   return (
-    <div className="lc-block">
+    <div
+      className={data.node.ref ? "lc-block lc-block--linked" : "lc-block"}
+      title={data.node.ref ? `中身: ${data.node.ref}（ダブルクリックで開く）` : undefined}
+    >
       <PortHandle node={data.node} port="in" type="target" />
       <MathLabel text={data.node.symbol} size={MATH_SIZE.block} />
       <PortHandle node={data.node} port="out" type="source" />

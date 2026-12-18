@@ -21,6 +21,8 @@ export type BlockNode = {
   kind: "block";
   symbol: string;
   expr?: string;
+  // 中身を設計した子の図のファイル名（この図と同じフォルダ）。あれば expr は子の図の伝達関数から作る
+  ref?: string;
   // true のとき、入力が右・出力が左になる（フィードバック経路用）
   flipped: boolean;
   position: Point;

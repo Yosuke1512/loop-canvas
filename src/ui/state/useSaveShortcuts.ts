@@ -2,14 +2,16 @@ import { useEffect, useRef } from "react";
 import { isEditableTarget } from "./useUndoRedoShortcuts";
 
 // Ctrl/Cmd+S で上書き保存、Ctrl/Cmd+Shift+S で名前を付けて保存（ブラウザの「ページを保存」の代わりに）。
-// 入力欄で編集中なら、フォーカスを外して入力を確定させ、図に反映されてから保存する
-export function useSaveShortcuts(save: () => void, saveAs: () => void) {
+// 入力欄で編集中なら、フォーカスを外して入力を確定させ、図に反映されてから保存する。
+// enabled が false の間は何もしない（ペインを分割したときの、操作対象でない方）
+export function useSaveShortcuts(save: () => void, saveAs: () => void, enabled = true) {
   const latest = useRef({ save, saveAs });
   useEffect(() => {
     latest.current = { save, saveAs };
   });
 
   useEffect(() => {
+    if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== "s") return;
       event.preventDefault();
@@ -24,5 +26,5 @@ export function useSaveShortcuts(save: () => void, saveAs: () => void) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [enabled]);
 }

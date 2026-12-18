@@ -88,6 +88,65 @@ body {
   box-shadow: var(--lc-shadow-sm);
 }
 
+/* 図を編集するペイン。ブロックの中身の図を開くと左右に分割する */
+.lc-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.lc-pane {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lc-pane + .lc-pane {
+  border-left: 1px solid var(--lc-border-strong);
+}
+
+/* 分割したときの、ペインのファイル名の帯。操作対象のペインは下端に強調の線を引く */
+.lc-pane-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 6px 0 14px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--lc-border);
+  background: var(--lc-surface);
+  color: var(--lc-muted);
+  font-size: 12px;
+}
+
+.lc-pane--active .lc-pane-bar {
+  box-shadow: inset 0 -2px 0 var(--lc-accent);
+  color: var(--lc-text);
+}
+
+.lc-pane-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.lc-pane-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lc-pane-bar .lc-pane-close {
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+}
+
 .lc-canvas {
   position: relative;
   flex: 1;
@@ -131,7 +190,7 @@ body {
 
 /* ==== ボタン・入力欄 ==== */
 
-:where(.lc-toolbar, .lc-panel) button {
+:where(.lc-toolbar, .lc-panel, .lc-pane-bar) button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -154,12 +213,12 @@ body {
     color 0.12s;
 }
 
-:where(.lc-toolbar, .lc-panel) button svg {
+:where(.lc-toolbar, .lc-panel, .lc-pane-bar) button svg {
   flex: none;
   color: var(--lc-muted);
 }
 
-.lc-toolbar button:hover:not(:disabled) {
+:is(.lc-toolbar, .lc-pane-bar) button:hover:not(:disabled) {
   background: var(--lc-surface-hover);
 }
 
@@ -172,13 +231,13 @@ body {
   background: var(--lc-surface-hover);
 }
 
-:where(.lc-toolbar, .lc-panel) button:disabled {
+:where(.lc-toolbar, .lc-panel, .lc-pane-bar) button:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
 /* アイコンだけのボタン */
-:where(.lc-toolbar, .lc-panel) .lc-icon-button {
+:where(.lc-toolbar, .lc-panel, .lc-pane-bar) .lc-icon-button {
   width: 32px;
   padding: 0;
 }
@@ -225,6 +284,11 @@ body {
   outline: none;
 }
 
+.lc-panel input[readonly] {
+  background: var(--lc-surface-2);
+  color: var(--lc-muted);
+}
+
 .lc-panel input[aria-invalid="true"] {
   border-color: var(--lc-danger);
 }
@@ -233,7 +297,7 @@ body {
   accent-color: var(--lc-accent);
 }
 
-:where(.lc-toolbar, .lc-panel) button:focus-visible {
+:where(.lc-toolbar, .lc-panel, .lc-pane-bar) button:focus-visible {
   outline: 2px solid var(--lc-accent);
   outline-offset: 2px;
 }
@@ -391,6 +455,32 @@ body {
   width: 36px;
   font-family: var(--lc-math-font);
   font-size: 16px;
+}
+
+/* ブロックの中身の図 */
+.lc-subsystem {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lc-subsystem > button {
+  align-self: flex-start;
+}
+
+.lc-subsystem-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.lc-subsystem-file {
+  margin-right: auto;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--lc-surface-2);
+  font-size: 12px;
 }
 
 .lc-hint {
@@ -812,6 +902,13 @@ body {
   color: var(--lc-ink);
 }
 
+/* 中身を別の図で設計したブロック（サブシステム）は、内側にもう 1 本線を引いた二重枠にする */
+.lc-block--linked {
+  box-shadow:
+    inset 0 0 0 2px var(--lc-node-fill),
+    inset 0 0 0 3.5px var(--lc-ink);
+}
+
 .lc-sum {
   position: relative;
   width: 28px;
@@ -910,6 +1007,13 @@ body {
 .react-flow__node:is(.lc-tone-path, .lc-tone-error) :is(.lc-block, .lc-sum) {
   border-color: var(--lc-tone);
   box-shadow: 0 0 0 1.5px var(--lc-tone);
+}
+
+.react-flow__node:is(.lc-tone-path, .lc-tone-error) .lc-block--linked {
+  box-shadow:
+    0 0 0 1.5px var(--lc-tone),
+    inset 0 0 0 2px var(--lc-node-fill),
+    inset 0 0 0 3.5px var(--lc-tone);
 }
 
 .react-flow__node:is(.lc-tone-path, .lc-tone-error) :is(.lc-block, .lc-sum, .lc-terminal) {

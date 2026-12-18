@@ -72,6 +72,8 @@ function TextField({
 
 // ブロックの式。入力中も、どう読んだかを数式でプレビューする。確定の仕方は TextField と同じ
 function ExprField({ node, actions }: { node: BlockNode; actions: DiagramActions }) {
+  // 中身の図に結び付いたブロックの式は、中身の図から作るので直接は編集しない
+  const linked = node.ref !== undefined;
   const saved = node.expr ?? "";
   const [draft, setDraft] = useState(saved);
   const cancelled = useRef(false);
@@ -79,9 +81,10 @@ function ExprField({ node, actions }: { node: BlockNode; actions: DiagramActions
   return (
     <>
       <label className="lc-field">
-        <span>式（任意）</span>
+        <span>{linked ? "式（中身の図から作られます）" : "式（任意）"}</span>
         <input
           value={draft}
+          readOnly={linked}
           placeholder="例: K/(s(s+1))"
           onChange={(event) => setDraft(event.currentTarget.value)}
           onBlur={() => {
@@ -190,7 +193,59 @@ function SumEditor({ node, actions }: { node: SumNode; actions: DiagramActions }
   );
 }
 
-function NodeEditor({ node, actions }: { node: DiagramNode; actions: DiagramActions }) {
+// ブロックの中身を別の図（同じフォルダの JSON ファイル）で設計する
+function SubsystemField({
+  node,
+  actions,
+  onOpenSubsystem,
+}: {
+  node: BlockNode;
+  actions: DiagramActions;
+  onOpenSubsystem?: (block: BlockNode) => void;
+}) {
+  if (!node.ref) {
+    if (!onOpenSubsystem) return null;
+    return (
+      <div className="lc-subsystem">
+        <button type="button" onClick={() => onOpenSubsystem(node)}>
+          中身を別の図で設計する
+        </button>
+        <p className="lc-hint">ブロックのダブルクリックでも開けます。中身の図は、この図と同じフォルダに JSON で保存します</p>
+      </div>
+    );
+  }
+  return (
+    <div className="lc-subsystem">
+      <span className="lc-field-label">中身の図</span>
+      <div className="lc-subsystem-row">
+        <span className="lc-subsystem-file">{node.ref}</span>
+        {onOpenSubsystem && (
+          <button type="button" onClick={() => onOpenSubsystem(node)}>
+            開く
+          </button>
+        )}
+        <button
+          type="button"
+          title="式はそのまま残します"
+          onClick={() => actions.apply((d) => updateNode(d, node.id, "block", { ref: undefined }))}
+        >
+          結び付けを外す
+        </button>
+      </div>
+      <p className="lc-hint">{node.ref} を保存すると、その伝達関数がこのブロックの式になります</p>
+    </div>
+  );
+}
+
+function NodeEditor({
+  node,
+  actions,
+  onOpenSubsystem,
+}: {
+  node: DiagramNode;
+  actions: DiagramActions;
+  onOpenSubsystem?: (block: BlockNode) => void;
+}) {
   switch (node.kind) {
     case "input":
     case "output":
@@ -210,7 +265,8 @@ function NodeEditor({ node, actions }: { node: DiagramNode; actions: DiagramActi
             placeholder="例: G_1, K, \omega_n"
             onCommit={(symbol) => symbol && actions.apply((d) => updateNode(d, node.id, "block", { symbol }))}
           />
-          <ExprField key={`${node.id}:${node.expr ?? ""}`} node={node} actions={actions} />
+          <ExprField key={`${node.id}:${node.expr ?? ""}:${node.ref ?? ""}`} node={node} actions={actions} />
+          <SubsystemField node={node} actions={actions} onOpenSubsystem={onOpenSubsystem} />
           <label className="lc-check">
             <input
               type="checkbox"
@@ -258,10 +314,13 @@ export function PropertyPanel({
   diagram,
   selection,
   actions,
+  onOpenSubsystem,
 }: {
   diagram: Diagram;
   selection: Selection;
   actions: DiagramActions;
+  // ブロックの中身の図を開く（子の図のペインでは undefined）
+  onOpenSubsystem?: (block: BlockNode) => void;
 }) {
   const nodes = diagram.nodes.filter((node) => selection.nodes.has(node.id));
   const wires = diagram.wires.filter((wire) => selection.wires.has(wire.id));
@@ -274,7 +333,7 @@ export function PropertyPanel({
       {count === 1 && nodes[0] && (
         <>
           <h2 className="lc-panel-title">{KIND_NAME[nodes[0].kind]}</h2>
-          <NodeEditor key={nodes[0].id} node={nodes[0]} actions={actions} />
+          <NodeEditor key={nodes[0].id} node={nodes[0]} actions={actions} onOpenSubsystem={onOpenSubsystem} />
         </>
       )}
       {count === 1 && wires[0] && (
