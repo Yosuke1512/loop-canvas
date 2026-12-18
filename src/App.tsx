@@ -5,6 +5,7 @@ import {
   Panel,
   ReactFlow,
   ReactFlowProvider,
+  SelectionMode,
   useReactFlow,
 } from "@xyflow/react";
 import { useMemo, useRef, useState } from "react";
@@ -98,6 +99,12 @@ function Editor() {
           connectionLineType={ConnectionLineType.Step}
           connectionRadius={24}
           deleteKeyCode={["Backspace", "Delete"]}
+          // 空いている所の左ドラッグで範囲選択（枠に一部でもかかった要素を選ぶ）。
+          // 画面の移動は、スペースキーを押しながらの左ドラッグか、中・右ボタンのドラッグで行う
+          selectionOnDrag
+          selectionMode={SelectionMode.Partial}
+          panOnDrag={[1, 2]}
+          onPaneContextMenu={(event) => event.preventDefault()}
           onConnectStart={() => setConnecting(true)}
           onConnectEnd={() => setConnecting(false)}
           fitView

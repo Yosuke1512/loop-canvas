@@ -1,5 +1,5 @@
 // 信号線。経路は routeDiagram で計算済みのものを描く。
-// 選択中は各区間の中央につまみを出し、ドラッグでその区間を平行移動して経路を調整できる。
+// 1 本だけ選ばれているときは各区間の中央につまみを出し、ドラッグでその区間を平行移動して経路を調整できる。
 
 import { BaseEdge, useReactFlow, type EdgeProps } from "@xyflow/react";
 import { useContext, type PointerEvent as ReactPointerEvent } from "react";
@@ -90,7 +90,7 @@ function SegmentHandles({ wireId, points }: { wireId: string; points: Point[] })
   );
 }
 
-export function WireEdge({ id, data, selected, interactionWidth }: EdgeProps<WireFlowEdge>) {
+export function WireEdge({ id, data, interactionWidth }: EdgeProps<WireFlowEdge>) {
   const points = data?.points;
   if (!points || points.length < 2) return null;
   const { tone } = data;
@@ -103,7 +103,7 @@ export function WireEdge({ id, data, selected, interactionWidth }: EdgeProps<Wir
         interactionWidth={interactionWidth}
       />
       {data.label && <WireLabel points={points} label={data.label} tone={tone} />}
-      {selected && <SegmentHandles wireId={id} points={points} />}
+      {data.editable && <SegmentHandles wireId={id} points={points} />}
     </>
   );
 }

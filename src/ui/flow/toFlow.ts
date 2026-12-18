@@ -28,7 +28,8 @@ export type SumFlowNode = FlowNodeOf<SumNode>;
 export type BranchFlowNode = FlowNodeOf<BranchNode>;
 export type FlowNode = InputFlowNode | OutputFlowNode | BlockFlowNode | SumFlowNode | BranchFlowNode;
 
-export type WireData = { points?: Point[]; label?: string; arrow: boolean; tone?: Tone };
+// editable: 経路調整のつまみを出すか（信号線を 1 本だけ選んでいるとき）
+export type WireData = { points?: Point[]; label?: string; arrow: boolean; tone?: Tone; editable?: boolean };
 export type WireFlowEdge = Edge<WireData, "wire">;
 
 // ハンドル ID はポート名と同じ。ただし引き出し点の出力は四辺にハンドルがあるので、辺を付けて区別する

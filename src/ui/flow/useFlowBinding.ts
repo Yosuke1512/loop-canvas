@@ -55,18 +55,19 @@ export function useFlowBinding(diagram: Diagram, actions: DiagramActions, highli
     [diagram, measured, selectedNodes, highlight],
   );
 
-  const edges = useMemo<WireFlowEdge[]>(
-    () =>
-      toFlowEdges(diagram, routes).map((edge) => ({
-        ...edge,
-        selected: selectedWires.has(edge.id),
-        data: {
-          ...edge.data!,
-          tone: highlight?.elements.wires.includes(edge.id) ? highlight.tone : undefined,
-        },
-      })),
-    [diagram, routes, selectedWires, highlight],
-  );
+  const edges = useMemo<WireFlowEdge[]>(() => {
+    // 経路の調整は 1 本ずつ行うので、信号線を 1 本だけ選んでいるときに限ってつまみを出す
+    const editing = selectedWires.size === 1 && selectedNodes.size === 0 ? [...selectedWires][0] : undefined;
+    return toFlowEdges(diagram, routes).map((edge) => ({
+      ...edge,
+      selected: selectedWires.has(edge.id),
+      data: {
+        ...edge.data!,
+        tone: highlight?.elements.wires.includes(edge.id) ? highlight.tone : undefined,
+        editable: edge.id === editing,
+      },
+    }));
+  }, [diagram, routes, selectedNodes, selectedWires, highlight]);
 
   // 削除は onDelete でまとめて扱うので、ここでは remove を無視する
   const onNodesChange = useCallback<OnNodesChange<FlowNode>>(
