@@ -3,7 +3,8 @@
 
 import { useMemo, useRef, useState } from "react";
 import { POINTS_PER_DECADE, bode } from "../../core/freq/bode";
-import { complex } from "../../core/freq/complex";
+import { analyzeResponse, type ResponseAnalysis } from "../../core/freq/characteristics";
+import { complex, type Complex } from "../../core/freq/complex";
 import { buildFrequencyModel, type FrequencyModel } from "../../core/freq/model";
 import { timeResponse, type ResponseKind } from "../../core/freq/time";
 import type { Poly } from "../../core/mason/poly";
@@ -147,6 +148,81 @@ function BodeView({
   );
 }
 
+// 極の一覧。共役な複素数の組は「a ± bj」とまとめる
+function formatPoles(poles: Complex[]): string {
+  if (poles.length === 0) return "なし";
+  const used = new Set<number>();
+  const parts: string[] = [];
+  poles.forEach((p, i) => {
+    if (used.has(i)) return;
+    used.add(i);
+    if (p.im === 0) {
+      parts.push(formatNumber(p.re));
+      return;
+    }
+    const j = poles.findIndex((q, k) => !used.has(k) && Math.abs(q.re - p.re) < 1e-9 * (1 + Math.abs(p.re)) && Math.abs(q.im + p.im) < 1e-9 * (1 + Math.abs(p.im)));
+    if (j >= 0) {
+      used.add(j);
+      parts.push(`${formatNumber(p.re)} ± ${formatNumber(Math.abs(p.im))}j`);
+    } else {
+      parts.push(`${formatNumber(p.re)} ${p.im < 0 ? "−" : "+"} ${formatNumber(Math.abs(p.im))}j`);
+    }
+  });
+  return parts.join(",  ");
+}
+
+// ごく小さい値は 0 と表示する（1 − y(∞) の計算誤差など）
+const formatSmall = (v: number) => formatNumber(Math.abs(v) < 1e-9 ? 0 : v);
+const formatTime = (v: number | undefined) => (v === undefined ? "—" : `${formatNumber(v)} s`);
+
+// 安定性と極、ステップ応答の特性値、ランプ入力の定常偏差
+function Characteristics({ analysis, kind }: { analysis: ResponseAnalysis; kind: ResponseKind }) {
+  const { step } = analysis;
+  const rows: [string, string][] = [];
+  if (kind === "step" && step) {
+    rows.push(["定常値 y(∞)", formatSmall(step.finalValue)], ["定常偏差 1 − y(∞)", formatSmall(1 - step.finalValue)]);
+    if (step.finalValue !== 0) {
+      rows.push(
+        ["遅れ時間（50%）", formatTime(step.delayTime)],
+        ["立ち上がり時間（10% → 90%）", formatTime(step.riseTime)],
+        ["行き過ぎ時間", step.peakTime === undefined ? "行き過ぎなし" : formatTime(step.peakTime)],
+        ["行き過ぎ量", `${step.overshootPercent.toFixed(1)} %`],
+        ["整定時間（±2%）", formatTime(step.settlingTime2)],
+        ["整定時間（±5%）", formatTime(step.settlingTime5)],
+      );
+    }
+  }
+  if (kind === "ramp" && analysis.rampError !== undefined) {
+    rows.push([
+      "定常偏差 r(∞) − y(∞)",
+      Number.isFinite(analysis.rampError) ? formatSmall(analysis.rampError) : "∞（ランプ入力に追従できません）",
+    ]);
+  }
+
+  return (
+    <div className="lc-analysis-characteristics">
+      <p>
+        <strong>{analysis.stable ? "安定" : "安定でない"}</strong>
+        {analysis.stable ? "（すべての極の実部が負）" : "（実部が 0 以上の極があるため、特性値は求められません）"}
+      </p>
+      <p>極: {formatPoles(analysis.poles)}</p>
+      {rows.length > 0 && (
+        <dl>
+          {rows.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {kind === "step" && step && step.finalValue === 0 && (
+        <p className="lc-hint">定常値が 0 のため、立ち上がり時間などは求められません</p>
+      )}
+    </div>
+  );
+}
+
 function TimeView({
   model,
   values,
@@ -166,14 +242,25 @@ function TimeView({
 }) {
   const [tEndText, setTEndText] = useState(String(tEnd));
   const [hover, setHover] = useState<number>();
-  const result = useMemo(() => {
+  const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  // 伝達関数と特性値は、時間の範囲によらないので分けて計算する
+  const transfer = useMemo(() => {
     try {
-      return { response: timeResponse(model.rational(values), kind, tEnd) };
+      const tf = model.rational(values);
+      return { tf, analysis: analyzeResponse(tf) };
     } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) };
+      return { error: messageOf(error) };
     }
     // values は valuesKey から決まる
-  }, [model, valuesKey, kind, tEnd]);
+  }, [model, valuesKey]);
+  const result = useMemo(() => {
+    if (!transfer.tf) return { error: transfer.error };
+    try {
+      return { response: timeResponse(transfer.tf, kind, tEnd) };
+    } catch (error) {
+      return { error: messageOf(error) };
+    }
+  }, [transfer, kind, tEnd]);
   const tEndInvalid = !(isNumber(tEndText) && Number(tEndText) > 0);
   const response = result.response;
   const tableStep = response ? (response.t.length - 1) / TIME_TABLE_ROWS : 1;
@@ -227,6 +314,7 @@ function TimeView({
             onHover={setHover}
           />
           <p className="lc-hint lc-analysis-axis">時間 t [s]</p>
+          {transfer.analysis && <Characteristics analysis={transfer.analysis} kind={kind} />}
           <details className="lc-analysis-table">
             <summary>数値の表</summary>
             <table>

@@ -429,6 +429,39 @@ body,
   border-color: #dc2626;
 }
 
+/* 時間応答の特性値（安定性・極・立ち上がり時間など） */
+.lc-analysis-characteristics {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid #ececec;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-analysis-characteristics p {
+  margin: 0;
+}
+
+.lc-analysis-characteristics dl {
+  display: grid;
+  grid-template-columns: repeat(2, auto 1fr);
+  gap: 2px 12px;
+  margin: 4px 0 0;
+}
+
+.lc-analysis-characteristics dl > div {
+  display: contents;
+}
+
+.lc-analysis-characteristics dt {
+  color: var(--lc-muted);
+}
+
+.lc-analysis-characteristics dd {
+  margin: 0;
+}
+
 /* 応答の種類のタブ */
 .lc-tabs {
   display: flex;
