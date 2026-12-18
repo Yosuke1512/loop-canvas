@@ -2,38 +2,19 @@
 
 import { useMemo, useState } from "react";
 import { buildCasRequest } from "../../cas/request";
-import { derive, type SignalRef } from "../../core/mason/derive";
 import type { Poly } from "../../core/mason/poly";
-import type { Diagram, InputNode } from "../../core/model/types";
+import type { Diagram } from "../../core/model/types";
 import type { Elements } from "../../core/sfg/build";
-import { labelToTex } from "../../core/tex/label";
 import { fractionTex, polyToTex } from "../../core/tex/poly";
 import type { Tone } from "../../render/svg";
 import type { Highlight } from "../flow/useFlowBinding";
 import { MathLabel } from "../math/MathLabel";
 import { Tex } from "../math/Tex";
+import type { DerivationState } from "../state/useDerivation";
 import { useSimplify } from "../state/useSimplify";
 
 const RESULT_SIZE = 17;
 const DETAIL_SIZE = 14;
-
-type Target = { key: string; name: string; caption: string; ref: SignalRef };
-
-// 出力に選べる信号: 出力端子と、ラベル付きの信号線
-function targetsOf(diagram: Diagram): Target[] {
-  return [
-    ...diagram.nodes.flatMap((node) =>
-      node.kind === "output"
-        ? [{ key: `output:${node.id}`, name: node.label, caption: node.label, ref: { kind: "output", nodeId: node.id } as const }]
-        : [],
-    ),
-    ...diagram.wires.flatMap((wire) =>
-      wire.label
-        ? [{ key: `wire:${wire.id}`, name: wire.label, caption: `${wire.label}（信号線）`, ref: { kind: "wire", wireId: wire.id } as const }]
-        : [],
-    ),
-  ];
-}
 
 type Hover = (elements: Elements, tone: Tone) => { onMouseEnter: () => void; onMouseLeave: () => void };
 
@@ -106,32 +87,27 @@ function ExpandSection({
 
 export function DerivationPanel({
   diagram,
+  state,
   onHighlight,
+  bodeOpen,
+  onToggleBode,
 }: {
   diagram: Diagram;
+  state: DerivationState;
   onHighlight: (highlight: Highlight | null) => void;
+  bodeOpen: boolean;
+  onToggleBode: () => void;
 }) {
-  const inputs = diagram.nodes.filter((node): node is InputNode => node.kind === "input");
-  const targets = targetsOf(diagram);
-  const [inputId, setInputId] = useState<string>();
-  const [targetKey, setTargetKey] = useState<string>();
+  const { inputs, targets, input, target, setInputId, setTargetKey, derivation, ratio } = state;
   // 一度展開を押したら、以後は図が変わるたびに展開し直す
   const [expandEnabled, setExpandEnabled] = useState(false);
-  const input = inputs.find((node) => node.id === inputId) ?? inputs[0];
-  const target = targets.find((t) => t.key === targetKey) ?? targets[0];
-
-  const derivation = useMemo(
-    () => (input && target ? derive(diagram, input.id, target.ref) : undefined),
-    // target は diagram と key から決まるので、key だけを見る
-    [diagram, input?.id, target?.key],
-  );
 
   const hover: Hover = (elements, tone) => ({
     onMouseEnter: () => onHighlight({ elements, tone }),
     onMouseLeave: () => onHighlight(null),
   });
 
-  if (!input || !target || !derivation) {
+  if (!input || !target || !derivation || !ratio) {
     return (
       <div className="lc-panel">
         <h2 className="lc-panel-title">伝達関数</h2>
@@ -141,7 +117,6 @@ export function DerivationPanel({
   }
 
   const { result, error, issues } = derivation;
-  const ratio = `\\frac{${labelToTex(target.name)}}{${labelToTex(input.label)}}`;
 
   return (
     <div className="lc-panel">
@@ -177,6 +152,9 @@ export function DerivationPanel({
             <Tex tex={`\\displaystyle ${ratio} = ${fractionTex(result.numerator, result.denominator)}`} size={RESULT_SIZE} />
           </div>
           {result.paths.length === 0 && <p className="lc-hint">入力から出力への経路がありません</p>}
+          <button type="button" className="lc-bode-toggle" onClick={onToggleBode}>
+            {bodeOpen ? "ボード線図を閉じる" : "ボード線図を表示"}
+          </button>
 
           <ExpandSection
             diagram={diagram}

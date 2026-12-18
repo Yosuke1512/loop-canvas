@@ -359,6 +359,136 @@ body,
   color: var(--lc-muted);
 }
 
+.lc-panel .lc-bode-toggle {
+  align-self: flex-start;
+}
+
+/* ---- ボード線図 ---- */
+
+.lc-bode {
+  width: auto;
+  max-height: calc(100vh - 60px);
+  overflow-y: auto;
+}
+
+.lc-bode-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lc-bode-header .lc-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lc-bode-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+
+.lc-bode-param,
+.lc-bode-range {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lc-panel .lc-bode-param input {
+  width: 64px;
+}
+
+.lc-panel .lc-bode-param input[aria-invalid="true"] {
+  border-color: #dc2626;
+}
+
+.lc-bode-readout {
+  min-height: 1.4em;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-plot {
+  margin: 0;
+}
+
+.lc-plot figcaption {
+  color: var(--lc-muted);
+  font-size: 12px;
+}
+
+.lc-plot svg {
+  display: block;
+}
+
+/* 補助線は控えめに。0 dB と -180° の基準線だけ少し濃くする */
+.lc-plot-grid {
+  stroke: #e6e6e3;
+  stroke-width: 1;
+}
+
+.lc-plot-grid-minor {
+  stroke: #f1f1ef;
+  stroke-width: 1;
+}
+
+.lc-plot-reference {
+  stroke: #b5b4ae;
+  stroke-width: 1;
+}
+
+.lc-plot-tick {
+  fill: #52514e;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-plot-line {
+  fill: none;
+  stroke: #2a78d6;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.lc-plot-hover line {
+  stroke: #8a8984;
+  stroke-width: 1;
+}
+
+.lc-plot-hover circle {
+  fill: #2a78d6;
+  stroke: var(--lc-paper);
+  stroke-width: 2;
+}
+
+.lc-plot-hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.lc-bode-axis {
+  font-size: 12px;
+  text-align: center;
+}
+
+.lc-bode-table table {
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-bode-table th,
+.lc-bode-table td {
+  padding: 2px 12px;
+  border-bottom: 1px solid #ececec;
+  text-align: right;
+}
+
 .lc-error {
   margin: 0;
   color: #dc2626;

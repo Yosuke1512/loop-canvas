@@ -24,15 +24,19 @@ import { nodeTypes } from "./ui/flow/nodes";
 import { useFlowBinding, type Highlight } from "./ui/flow/useFlowBinding";
 import { edgeTypes } from "./ui/flow/WireEdge";
 import { WireEditingContext, type WireEditing } from "./ui/flow/wireEditing";
+import { BodePanel } from "./ui/panels/BodePanel";
 import { DerivationPanel } from "./ui/panels/DerivationPanel";
 import { PropertyPanel } from "./ui/panels/PropertyPanel";
 import { Toolbar } from "./ui/panels/Toolbar";
+import { useDerivation } from "./ui/state/useDerivation";
 import { useDiagramHistory } from "./ui/state/useDiagramHistory";
 import { useUndoRedoShortcuts } from "./ui/state/useUndoRedoShortcuts";
 
 function Editor() {
   const { diagram, canUndo, canRedo, actions } = useDiagramHistory(sampleDiagram);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
+  const derivationState = useDerivation(diagram);
+  const [bodeOpen, setBodeOpen] = useState(false);
   const { flowProps, selection, select, measured, routes } = useFlowBinding(diagram, actions, highlight);
   const { screenToFlowPosition, fitView } = useReactFlow();
   const [connecting, setConnecting] = useState(false);
@@ -143,8 +147,25 @@ function Editor() {
           </Panel>
           <Panel position="top-right" className="lc-side">
             <PropertyPanel diagram={diagram} selection={selection} actions={actions} />
-            <DerivationPanel diagram={diagram} onHighlight={setHighlight} />
+            <DerivationPanel
+              diagram={diagram}
+              state={derivationState}
+              onHighlight={setHighlight}
+              bodeOpen={bodeOpen}
+              onToggleBode={() => setBodeOpen((open) => !open)}
+            />
           </Panel>
+          {bodeOpen && derivationState.derivation?.result && derivationState.ratio && (
+            <Panel position="bottom-center">
+              <BodePanel
+                diagram={diagram}
+                numerator={derivationState.derivation.result.numerator}
+                denominator={derivationState.derivation.result.denominator}
+                ratio={derivationState.ratio}
+                onClose={() => setBodeOpen(false)}
+              />
+            </Panel>
+          )}
           <Background gap={2 * GRID} />
           <Controls />
         </ReactFlow>
