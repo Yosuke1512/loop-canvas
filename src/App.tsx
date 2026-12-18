@@ -31,6 +31,7 @@ import { Toolbar } from "./ui/panels/Toolbar";
 import { useDerivation } from "./ui/state/useDerivation";
 import { useDiagramHistory } from "./ui/state/useDiagramHistory";
 import { useSaveShortcuts } from "./ui/state/useSaveShortcuts";
+import { useUnsavedChangesWarning } from "./ui/state/useUnsavedChangesWarning";
 import { useUndoRedoShortcuts } from "./ui/state/useUndoRedoShortcuts";
 
 function Editor() {
@@ -47,6 +48,7 @@ function Editor() {
   // （元に戻すで保存した時点に戻れば、変更なしに戻る）
   const [savedDiagram, setSavedDiagram] = useState<Diagram>(diagram);
   const dirty = diagram !== savedDiagram;
+  useUnsavedChangesWarning(dirty);
   const canvasRef = useRef<HTMLDivElement>(null);
   useUndoRedoShortcuts(actions.undo, actions.redo);
 
