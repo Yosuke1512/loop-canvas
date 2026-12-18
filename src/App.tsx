@@ -106,71 +106,73 @@ function Editor() {
   };
 
   return (
-    <div ref={canvasRef} className={connecting ? "lc-canvas lc-connecting" : "lc-canvas"}>
-      <svg className="lc-defs" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<defs>${ARROW_MARKERS}</defs>` }} />
-      <WireEditingContext value={wireEditing}>
-        <ReactFlow
-          {...flowProps}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          nodeOrigin={[0.5, 0.5]}
-          // 中心のグリッド合わせは useFlowBinding で行う。ここでは矢印キーでの移動幅を GRID にするために有効にしておく
-          snapToGrid
-          snapGrid={[GRID, GRID]}
-          connectionLineType={ConnectionLineType.Step}
-          connectionRadius={24}
-          deleteKeyCode={["Backspace", "Delete"]}
-          // 空いている所の左ドラッグで範囲選択（枠に一部でもかかった要素を選ぶ）。
-          // 画面の移動は、スペースキーを押しながらの左ドラッグか、中・右ボタンのドラッグで行う
-          selectionOnDrag
-          selectionMode={SelectionMode.Partial}
-          panOnDrag={[1, 2]}
-          onPaneContextMenu={(event) => event.preventDefault()}
-          onConnectStart={() => setConnecting(true)}
-          onConnectEnd={() => setConnecting(false)}
-          fitView
-          fitViewOptions={{ padding: 0.2 }}
-        >
-          <Panel position="top-left">
-            <Toolbar
-              canUndo={canUndo}
-              canRedo={canRedo}
-              onUndo={actions.undo}
-              onRedo={actions.redo}
-              onAdd={add}
-              fileName={file.name}
-              onOpen={(source) => void open(source)}
-              onSave={() => void save()}
-              onSaveAs={() => void saveAs()}
-              onExport={(format) => void exportImage(format)}
-            />
-          </Panel>
-          <Panel position="top-right" className="lc-side">
-            <PropertyPanel diagram={diagram} selection={selection} actions={actions} />
-            <DerivationPanel
-              diagram={diagram}
-              state={derivationState}
-              onHighlight={setHighlight}
-              analysisOpen={analysisOpen}
-              onToggleAnalysis={() => setAnalysisOpen((open) => !open)}
-            />
-          </Panel>
-          {analysisOpen && derivationState.derivation?.result && derivationState.ratio && (
-            <Panel position="bottom-center">
-              <AnalysisPanel
+    <div className="lc-app">
+      <header className="lc-header">
+        <Toolbar
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onUndo={actions.undo}
+          onRedo={actions.redo}
+          onAdd={add}
+          fileName={file.name}
+          onOpen={(source) => void open(source)}
+          onSave={() => void save()}
+          onSaveAs={() => void saveAs()}
+          onExport={(format) => void exportImage(format)}
+        />
+      </header>
+      <div ref={canvasRef} className={connecting ? "lc-canvas lc-connecting" : "lc-canvas"}>
+        <svg className="lc-defs" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<defs>${ARROW_MARKERS}</defs>` }} />
+        <WireEditingContext value={wireEditing}>
+          <ReactFlow
+            {...flowProps}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            nodeOrigin={[0.5, 0.5]}
+            // 中心のグリッド合わせは useFlowBinding で行う。ここでは矢印キーでの移動幅を GRID にするために有効にしておく
+            snapToGrid
+            snapGrid={[GRID, GRID]}
+            connectionLineType={ConnectionLineType.Step}
+            connectionRadius={24}
+            deleteKeyCode={["Backspace", "Delete"]}
+            // 空いている所の左ドラッグで範囲選択（枠に一部でもかかった要素を選ぶ）。
+            // 画面の移動は、スペースキーを押しながらの左ドラッグか、中・右ボタンのドラッグで行う
+            selectionOnDrag
+            selectionMode={SelectionMode.Partial}
+            panOnDrag={[1, 2]}
+            onPaneContextMenu={(event) => event.preventDefault()}
+            onConnectStart={() => setConnecting(true)}
+            onConnectEnd={() => setConnecting(false)}
+            fitView
+            fitViewOptions={{ padding: 0.2 }}
+          >
+            <Panel position="top-right" className="lc-side">
+              <PropertyPanel diagram={diagram} selection={selection} actions={actions} />
+              <DerivationPanel
                 diagram={diagram}
-                numerator={derivationState.derivation.result.numerator}
-                denominator={derivationState.derivation.result.denominator}
-                ratio={derivationState.ratio}
-                actions={actions}
-                onClose={() => setAnalysisOpen(false)}
+                state={derivationState}
+                onHighlight={setHighlight}
+                analysisOpen={analysisOpen}
+                onToggleAnalysis={() => setAnalysisOpen((open) => !open)}
               />
             </Panel>
-          )}
-          <Background gap={2 * GRID} />
-          <Controls />
-        </ReactFlow>
-      </WireEditingContext>
+            {analysisOpen && derivationState.derivation?.result && derivationState.ratio && (
+              <Panel position="bottom-center">
+                <AnalysisPanel
+                  diagram={diagram}
+                  numerator={derivationState.derivation.result.numerator}
+                  denominator={derivationState.derivation.result.denominator}
+                  ratio={derivationState.ratio}
+                  actions={actions}
+                  onClose={() => setAnalysisOpen(false)}
+                />
+              </Panel>
+            )}
+            <Background gap={2 * GRID} />
+            <Controls />
+          </ReactFlow>
+        </WireEditingContext>
+      </div>
     </div>
   );
 }

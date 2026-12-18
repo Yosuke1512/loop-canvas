@@ -1,3 +1,5 @@
+// 画面上端のヘッダに並べる操作（ファイル、編集、要素の追加、画像の書き出し）。
+
 import { useRef } from "react";
 import type { NodeKind } from "../../core/model/types";
 
@@ -39,14 +41,14 @@ export function Toolbar({
 
   return (
     <div className="lc-toolbar">
-      <div className="lc-toolbar-row">
-        <button type="button" onClick={onUndo} disabled={!canUndo} title="元に戻す (Ctrl+Z)">
-          元に戻す
-        </button>
-        <button type="button" onClick={onRedo} disabled={!canRedo} title="やり直す (Ctrl+Shift+Z)">
-          やり直す
-        </button>
-        <span className="lc-toolbar-separator" />
+      <div className="lc-toolbar-title">
+        <span className="lc-app-name">loop-canvas</span>
+        <span className="lc-file-name" title="「保存」の保存先">
+          {fileName}
+        </span>
+      </div>
+
+      <div className="lc-toolbar-group" role="group" aria-label="ファイル">
         <button type="button" onClick={() => fileInput.current?.click()}>
           開く
         </button>
@@ -55,16 +57,6 @@ export function Toolbar({
         </button>
         <button type="button" onClick={onSaveAs}>
           名前を付けて保存
-        </button>
-        <span className="lc-file-name" title="「保存」の保存先">
-          {fileName}
-        </span>
-        <span className="lc-toolbar-separator" />
-        <button type="button" onClick={() => onExport("svg")} title="SVG で書き出す">
-          SVG
-        </button>
-        <button type="button" onClick={() => onExport("png")} title="PNG で書き出す">
-          PNG
         </button>
         <input
           ref={fileInput}
@@ -78,12 +70,33 @@ export function Toolbar({
           }}
         />
       </div>
-      <div className="lc-toolbar-row">
+
+      <div className="lc-toolbar-group" role="group" aria-label="編集">
+        <button type="button" onClick={onUndo} disabled={!canUndo} title="元に戻す (Ctrl+Z)">
+          元に戻す
+        </button>
+        <button type="button" onClick={onRedo} disabled={!canRedo} title="やり直す (Ctrl+Shift+Z)">
+          やり直す
+        </button>
+      </div>
+
+      <div className="lc-toolbar-group" role="group" aria-label="要素の追加">
+        <span className="lc-toolbar-label">追加</span>
         {PALETTE.map(({ kind, label }) => (
           <button key={kind} type="button" onClick={() => onAdd(kind)} title={`${label}を追加`}>
-            ＋{label}
+            {label}
           </button>
         ))}
+      </div>
+
+      <div className="lc-toolbar-group" role="group" aria-label="画像の書き出し">
+        <span className="lc-toolbar-label">書き出し</span>
+        <button type="button" onClick={() => onExport("svg")} title="SVG で書き出す">
+          SVG
+        </button>
+        <button type="button" onClick={() => onExport("png")} title="PNG で書き出す">
+          PNG
+        </button>
       </div>
     </div>
   );
