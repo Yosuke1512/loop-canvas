@@ -156,18 +156,24 @@ function Editor() {
                 onToggleAnalysis={() => setAnalysisOpen((open) => !open)}
               />
             </Panel>
-            {analysisOpen && derivationState.derivation?.result && derivationState.ratio && (
-              <Panel position="bottom-center">
-                <AnalysisPanel
-                  diagram={diagram}
-                  numerator={derivationState.derivation.result.numerator}
-                  denominator={derivationState.derivation.result.denominator}
-                  ratio={derivationState.ratio}
-                  actions={actions}
-                  onClose={() => setAnalysisOpen(false)}
-                />
-              </Panel>
-            )}
+            {analysisOpen &&
+              derivationState.derivation?.result &&
+              derivationState.ratio &&
+              derivationState.input &&
+              derivationState.target && (
+                <Panel position="bottom-center">
+                  <AnalysisPanel
+                    diagram={diagram}
+                    numerator={derivationState.derivation.result.numerator}
+                    denominator={derivationState.derivation.result.denominator}
+                    ratio={derivationState.ratio}
+                    inputLabel={derivationState.input.label}
+                    outputLabel={derivationState.target.name}
+                    actions={actions}
+                    onClose={() => setAnalysisOpen(false)}
+                  />
+                </Panel>
+              )}
             <Background gap={2 * GRID} />
             <Controls />
           </ReactFlow>

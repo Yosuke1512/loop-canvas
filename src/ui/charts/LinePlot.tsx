@@ -15,7 +15,7 @@ export type PlotSeries = { label: string; values: number[]; tone: "primary" | "m
 
 type Props = {
   title: string;
-  x: number[]; // 横軸の値。対数なら対数間隔、線形なら等間隔に並んでいること
+  x: number[]; // 横軸の値（増える順）
   xScale: "log" | "linear";
   series: PlotSeries[]; // 求められない点は NaN
   steps: readonly number[]; // 縦軸の目盛りの間隔の候補
@@ -62,10 +62,18 @@ export function LinePlot({ title, x, xScale, series, steps, maxSpan = Infinity, 
         )
       : [];
 
+  // マウスの位置に最も近い点（間隔がばらばらな時刻でも合うように、横軸の値で二分探索する）
   const onPointerMove = (event: PointerEvent<SVGRectElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const ratio = (event.clientX - box.left) / box.width;
-    onHover(Math.min(x.length - 1, Math.max(0, Math.round(ratio * (x.length - 1)))));
+    const target = toAxis(first) + ratio * (toAxis(last) - toAxis(first));
+    let [lo, hi] = [0, x.length - 1];
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (toAxis(x[mid]) <= target) lo = mid;
+      else hi = mid;
+    }
+    onHover(Math.abs(toAxis(x[hi]) - target) < Math.abs(toAxis(x[lo]) - target) ? hi : lo);
   };
 
   const clipId = `lc-plot-clip-${title}`;

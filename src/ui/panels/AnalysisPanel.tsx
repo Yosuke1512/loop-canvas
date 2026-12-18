@@ -1,4 +1,4 @@
-// 選んでいる伝達関数の応答（ボード線図、ナイキスト線図、ステップ応答、ランプ応答、インパルス応答）。
+// 選んでいる伝達関数の応答（ボード線図、ナイキスト線図、ステップ応答、ランプ応答、インパルス応答、CSV で読み込んだ入力に対する応答）。
 // 文字パラメータの値は図（Diagram.parameters）に持ち、図と一緒に保存し、元に戻す／やり直すの対象にする。
 
 import { useMemo, useRef, useState } from "react";
@@ -7,10 +7,14 @@ import { analyzeResponse, type ResponseAnalysis } from "../../core/freq/characte
 import { complex, type Complex } from "../../core/freq/complex";
 import { buildFrequencyModel, type FrequencyModel } from "../../core/freq/model";
 import { NYQUIST_POINTS_PER_DECADE, nyquist, nyquistExtent } from "../../core/freq/nyquist";
+import { simulate } from "../../core/freq/simulate";
 import { timeResponse, type ResponseKind } from "../../core/freq/time";
 import type { Poly } from "../../core/mason/poly";
 import { setParameter } from "../../core/model/edit";
 import { DEFAULT_PARAMETER_VALUE, type Diagram } from "../../core/model/types";
+import { formatCsv, parseSignalCsv, timeSignalName, type Signal } from "../../io/csv";
+import { downloadBlob } from "../../io/download";
+import { baseName } from "../../io/file";
 import { LinePlot } from "../charts/LinePlot";
 import { NyquistPlot } from "../charts/NyquistPlot";
 import {
@@ -22,18 +26,19 @@ import {
   fromSliderPosition,
   toSliderPosition,
 } from "../charts/scale";
-import { IconClose } from "../icons";
+import { IconClose, IconDownload, IconUpload } from "../icons";
 import { MathLabel } from "../math/MathLabel";
 import { Tex } from "../math/Tex";
 import type { DiagramActions } from "../state/useDiagramHistory";
 
-type Tab = "bode" | "nyquist" | ResponseKind;
+type Tab = "bode" | "nyquist" | ResponseKind | "csv";
 const TABS: { id: Tab; label: string }[] = [
   { id: "bode", label: "ボード線図" },
   { id: "nyquist", label: "ナイキスト線図" },
   { id: "step", label: "ステップ応答" },
   { id: "ramp", label: "ランプ応答" },
   { id: "impulse", label: "インパルス応答" },
+  { id: "csv", label: "CSV 入力" },
 ];
 
 // 角周波数の範囲（10 のべき乗の指数）の選択肢
@@ -46,6 +51,7 @@ const TIME_TABLE_ROWS = 20;
 const decadeLabel = (k: number) => (k < 0 ? (10 ** k).toFixed(-k) : String(10 ** k));
 const isNumber = (text: string) => text.trim() !== "" && Number.isFinite(Number(text));
 const formatValue = (v: number | undefined) => (v !== undefined && Number.isFinite(v) ? formatNumber(v) : "—");
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 type Values = ReadonlyMap<string, number>;
 
@@ -325,7 +331,6 @@ function TimeView({
 }) {
   const [tEndText, setTEndText] = useState(String(tEnd));
   const [hover, setHover] = useState<number>();
-  const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
   // 伝達関数と特性値は、時間の範囲によらないので分けて計算する
   const transfer = useMemo(() => {
     try {
@@ -425,16 +430,170 @@ function TimeView({
   );
 }
 
+// 読み込んだ CSV の入力信号（タブを切り替えても保つ）
+type LoadedCsv = { fileName: string; signal: Signal };
+
+// 0 〜 count − 1 から、数値の表に出す行を等間隔に選ぶ
+const tableIndices = (count: number) => [
+  ...new Set(Array.from({ length: TIME_TABLE_ROWS + 1 }, (_, row) => Math.round((row * (count - 1)) / TIME_TABLE_ROWS))),
+];
+
+// CSV で読み込んだ入力信号に対する応答。結果は 時刻・入力・出力 の 3 列の CSV で書き出す
+function CsvView({
+  model,
+  values,
+  valuesKey,
+  inputLabel,
+  outputLabel,
+  loaded,
+  onLoad,
+}: {
+  model: FrequencyModel;
+  values: Values;
+  valuesKey: string;
+  inputLabel: string;
+  outputLabel: string;
+  loaded?: LoadedCsv;
+  onLoad: (loaded: LoadedCsv) => void;
+}) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [readError, setReadError] = useState<string>();
+  const [hover, setHover] = useState<number>();
+  const result = useMemo(() => {
+    if (!loaded) return {};
+    try {
+      return { y: simulate(model.rational(values), loaded.signal.t, loaded.signal.u) };
+    } catch (error) {
+      return { error: messageOf(error) };
+    }
+    // values は valuesKey から決まる
+  }, [model, valuesKey, loaded]);
+
+  const read = async (file: File) => {
+    try {
+      onLoad({ fileName: file.name, signal: parseSignalCsv(await file.text()) });
+      setReadError(undefined);
+      setHover(undefined);
+    } catch (error) {
+      setReadError(`${file.name} を読み込めません。${messageOf(error)}`);
+    }
+  };
+
+  const signal = loaded?.signal;
+  const y = result.y;
+  // 列の名前: CSV に見出しがあればそれを使い、なければ図の信号名（Y(s) → Y(t)）
+  const timeName = signal?.header?.time || "t";
+  const inputName = signal?.header?.value || timeSignalName(inputLabel);
+  const outputName = timeSignalName(outputLabel);
+
+  const exportCsv = () => {
+    if (!loaded || !y) return;
+    const csv = formatCsv([
+      { name: timeName, values: loaded.signal.t },
+      { name: inputName, values: loaded.signal.u },
+      { name: outputName, values: y },
+    ]);
+    downloadBlob(new Blob([csv], { type: "text/csv" }), `${baseName(loaded.fileName)}-response.csv`);
+  };
+
+  return (
+    <>
+      <div className="lc-analysis-controls">
+        <button type="button" onClick={() => fileInput.current?.click()}>
+          <IconUpload />
+          CSV を読み込む
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".csv,.tsv,.txt,text/csv,text/plain"
+          hidden
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void read(file);
+          }}
+        />
+        {signal && (
+          <span className="lc-hint">
+            {loaded.fileName}（{signal.t.length.toLocaleString()} 点、t = {formatNumber(signal.t[0])} 〜{" "}
+            {formatNumber(signal.t[signal.t.length - 1])} s）
+          </span>
+        )}
+        {y && (
+          <button type="button" className="lc-accent-button" onClick={exportCsv}>
+            <IconDownload />
+            出力を CSV で書き出す
+          </button>
+        )}
+      </div>
+      <p className="lc-hint">
+        {"1 列目に時刻 t [s]、2 列目に入力の値を並べた CSV（1 行目は見出しでもよい）を読み込み、選んでいる伝達関数に通した出力を計算します。" +
+          "サンプルの間は直線でつなぎ、最初の時刻では静止している（初期値 0）とします。書き出す CSV は時刻・入力・出力の 3 列です"}
+      </p>
+      {readError && <p className="lc-error">{readError}</p>}
+      {result.error && <p className="lc-error">{result.error}</p>}
+      {signal && y && (
+        <>
+          <p className="lc-analysis-readout">
+            {hover === undefined
+              ? "グラフにマウスを乗せると、その時刻での値を表示します"
+              : `t = ${formatNumber(signal.t[hover])} s　出力 ${formatValue(y[hover])}　入力 ${formatValue(signal.u[hover])}`}
+          </p>
+          <LinePlot
+            title="CSV の入力に対する応答"
+            x={signal.t}
+            xScale="linear"
+            series={[
+              { label: `入力 ${inputName}`, values: signal.u, tone: "muted" },
+              { label: `出力 ${outputName}`, values: y, tone: "primary" },
+            ]}
+            steps={GENERIC_STEPS}
+            reference={0}
+            hover={hover}
+            onHover={setHover}
+          />
+          <p className="lc-hint lc-analysis-axis">時間 t [s]</p>
+          <details className="lc-analysis-table">
+            <summary>数値の表</summary>
+            <table>
+              <thead>
+                <tr>
+                  <th>t [s]</th>
+                  <th>出力 {outputName}</th>
+                  <th>入力 {inputName}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tableIndices(signal.t.length).map((i) => (
+                  <tr key={i}>
+                    <td>{formatNumber(signal.t[i])}</td>
+                    <td>{formatValue(y[i])}</td>
+                    <td>{formatValue(signal.u[i])}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        </>
+      )}
+    </>
+  );
+}
+
 type Props = {
   diagram: Diagram;
   numerator: Poly;
   denominator: Poly;
   ratio: string; // 例: \frac{Y(s)}{R(s)}
+  // 選んでいる入力・出力の信号名（例: R(s)、Y(s)）。CSV の列の名前に使う
+  inputLabel: string;
+  outputLabel: string;
   actions: DiagramActions;
   onClose: () => void;
 };
 
-export function AnalysisPanel({ diagram, numerator, denominator, ratio, actions, onClose }: Props) {
+export function AnalysisPanel({ diagram, numerator, denominator, ratio, inputLabel, outputLabel, actions, onClose }: Props) {
   const { model, problems } = useMemo(
     () => buildFrequencyModel(diagram, numerator, denominator),
     [diagram, numerator, denominator],
@@ -443,6 +602,7 @@ export function AnalysisPanel({ diagram, numerator, denominator, ratio, actions,
   // タブを切り替えても保つ: ボード線図の角周波数の範囲（10 のべき乗の指数）と、時間応答の終わりの時刻
   const [range, setRange] = useState<DecadeRange>({ min: -2, max: 3 });
   const [tEnd, setTEnd] = useState(10);
+  const [csv, setCsv] = useState<LoadedCsv>();
   // 入力欄で入力中の文字列。確定（フォーカスが外れる・Enter）までは図に書き込まず、グラフだけに反映する
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   // Esc で取り消したときは、続くフォーカスの外れで確定しない
@@ -578,6 +738,16 @@ export function AnalysisPanel({ diagram, numerator, denominator, ratio, actions,
           <BodeView model={model} values={values} valuesKey={valuesKey} range={range} setRange={setRange} />
         ) : tab === "nyquist" ? (
           <NyquistView model={model} values={values} valuesKey={valuesKey} range={range} setRange={setRange} />
+        ) : tab === "csv" ? (
+          <CsvView
+            model={model}
+            values={values}
+            valuesKey={valuesKey}
+            inputLabel={inputLabel}
+            outputLabel={outputLabel}
+            loaded={csv}
+            onLoad={setCsv}
+          />
         ) : (
           <TimeView
             key={tab}

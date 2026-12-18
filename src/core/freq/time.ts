@@ -17,7 +17,7 @@ export type TimeResponse = {
   impulseWeight: number;
 };
 
-type Matrix = number[][];
+export type Matrix = number[][];
 
 const identity = (n: number): Matrix => Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
 
@@ -44,29 +44,38 @@ export function expm(a: Matrix): Matrix {
   return result;
 }
 
-export function timeResponse(transfer: Rational, kind: ResponseKind, tEnd: number, points = 601): TimeResponse {
-  const order = INPUT_ORDER[kind];
-  // 分母に s^k を掛ける（係数を k 個ずらす）
-  let { num, den } = normalize({ num: transfer.num, den: [...new Array<number>(order).fill(0), ...transfer.den] });
+// 可制御正準形 x' = A x + B u, y = C x + D u（B = (0, …, 0, 1)）。D は直達項
+export type StateSpace = { a: Matrix; c: number[]; d: number };
+
+// 伝達関数の可制御正準形。分子の次数が分母より高い（プロパーでない）ときは例外を投げる
+export function controllableForm(transfer: Rational): StateSpace {
+  let { num, den } = normalize(transfer);
   const n = degree(den);
   if (degree(num) > n) throw new Error("分子の次数が分母の次数より高い（プロパーでない）ため、計算できません");
 
   // 分子と分母の次数が同じなら、定数（直達項）を分けて、残りを真にプロパーにする
-  let impulseWeight = 0;
+  let d = 0;
   if (degree(num) === n && n >= 0) {
-    impulseWeight = num[n];
-    num = polyAdd(num, polyScale(den, -impulseWeight)).slice(0, n);
+    d = num[n];
+    num = polyAdd(num, polyScale(den, -d)).slice(0, n);
   }
+  const a: Matrix = Array.from({ length: n }, (_, i) =>
+    Array.from({ length: n }, (_, j) => (i === n - 1 ? -den[j] : j === i + 1 ? 1 : 0)),
+  );
+  const c = Array.from({ length: n }, (_, j) => num[j] ?? 0);
+  return { a, c, d };
+}
+
+export function timeResponse(transfer: Rational, kind: ResponseKind, tEnd: number, points = 601): TimeResponse {
+  // 分母に s^k を掛ける（係数を k 個ずらす）
+  const shifted = { num: transfer.num, den: [...new Array<number>(INPUT_ORDER[kind]).fill(0), ...transfer.den] };
+  const { a, c, d: impulseWeight } = controllableForm(shifted);
+  const n = a.length;
 
   const t = Array.from({ length: points }, (_, i) => (tEnd * i) / (points - 1));
   const input = kind === "step" ? t.map(() => 1) : kind === "ramp" ? t.map((x) => x) : undefined;
   if (n === 0) return { t, y: t.map(() => 0), input, impulseWeight };
 
-  // 可制御正準形: x' = A x + B u, y = C x
-  const a: Matrix = Array.from({ length: n }, (_, i) =>
-    Array.from({ length: n }, (_, j) => (i === n - 1 ? -den[j] : j === i + 1 ? 1 : 0)),
-  );
-  const c = Array.from({ length: n }, (_, j) => num[j] ?? 0);
   const step = expm(matScale(a, tEnd / (points - 1)));
 
   const y: number[] = [];
