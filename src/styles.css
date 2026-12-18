@@ -252,7 +252,7 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-right: 16px;
+  margin-right: 10px;
 }
 
 .lc-logo {
@@ -272,24 +272,40 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* 「保存」の保存先のファイル名 */
+/* 「上書き保存」の保存先のファイル名と、未保存の変更の印 */
 .lc-file-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   max-width: 220px;
-  overflow: hidden;
   padding: 2px 10px;
+  box-sizing: border-box;
   border-radius: 999px;
   background: var(--lc-surface-2);
   color: var(--lc-muted);
   font-size: 12px;
+}
+
+.lc-file-name-text {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.lc-file-dirty {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lc-accent);
 }
 
 .lc-toolbar-group {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 0 10px;
+  padding: 0 8px;
   border-left: 1px solid var(--lc-border);
 }
 

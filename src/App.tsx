@@ -13,9 +13,9 @@ import { addNode, updateWire } from "./core/model/edit";
 import { createNode } from "./core/model/factory";
 import { sampleDiagram } from "./core/model/sample";
 import { parseDiagram, serializeDiagram } from "./core/model/serialize";
-import type { NodeKind, Point } from "./core/model/types";
+import type { Diagram, NodeKind, Point } from "./core/model/types";
 import { downloadBlob } from "./io/download";
-import { DEFAULT_FILE_NAME, baseName, saveFile, saveFileAs, type DiagramFile } from "./io/file";
+import { DEFAULT_FILE_NAME, baseName, openFile, saveFile, saveFileAs, type DiagramFile } from "./io/file";
 import { svgToPng } from "./io/png";
 import { diagramToSvg } from "./io/svg";
 import { ARROW_MARKERS, PAPER } from "./render/svg";
@@ -30,6 +30,7 @@ import { PropertyPanel } from "./ui/panels/PropertyPanel";
 import { Toolbar } from "./ui/panels/Toolbar";
 import { useDerivation } from "./ui/state/useDerivation";
 import { useDiagramHistory } from "./ui/state/useDiagramHistory";
+import { useSaveShortcuts } from "./ui/state/useSaveShortcuts";
 import { useUndoRedoShortcuts } from "./ui/state/useUndoRedoShortcuts";
 
 function Editor() {
@@ -40,8 +41,12 @@ function Editor() {
   const { flowProps, selection, select, measured, routes } = useFlowBinding(diagram, actions, highlight);
   const { screenToFlowPosition, fitView } = useReactFlow();
   const [connecting, setConnecting] = useState(false);
-  // 「保存」の保存先（開いたファイルの名前や、名前を付けて保存で選んだファイル）
+  // 「上書き保存」の保存先（開いたファイルや、名前を付けて保存で選んだファイル）
   const [file, setFile] = useState<DiagramFile>({ name: DEFAULT_FILE_NAME });
+  // 最後に開いた・保存した時点の図。編集は新しい図を作るので、同じ図かどうかで未保存の変更があるかがわかる
+  // （元に戻すで保存した時点に戻れば、変更なしに戻る）
+  const [savedDiagram, setSavedDiagram] = useState<Diagram>(diagram);
+  const dirty = diagram !== savedDiagram;
   const canvasRef = useRef<HTMLDivElement>(null);
   useUndoRedoShortcuts(actions.undo, actions.redo);
 
@@ -70,11 +75,14 @@ function Editor() {
 
   const showError = (error: unknown) => alert(error instanceof Error ? error.message : String(error));
 
-  const open = async (source: File) => {
+  const open = async () => {
     try {
-      const loaded = parseDiagram(await source.text());
+      const opened = await openFile();
+      if (!opened) return;
+      const loaded = parseDiagram(opened.text);
       actions.apply(() => loaded);
-      setFile({ name: source.name });
+      setFile(opened.file);
+      setSavedDiagram(loaded);
       select([]);
       requestAnimationFrame(() => void fitView({ padding: 0.2 }));
     } catch (error) {
@@ -82,16 +90,21 @@ function Editor() {
     }
   };
 
-  const save = () => saveFile(serializeDiagram(diagram), file).catch(showError);
-
-  const saveAs = async () => {
+  // 上書き保存・名前を付けて保存。保存ダイアログを開いている間に編集されても、押した時点の図を保存する
+  const saveWith = async (write: typeof saveFile) => {
+    const snapshot = diagram;
     try {
-      const saved = await saveFileAs(serializeDiagram(diagram), file);
-      if (saved) setFile(saved);
+      const saved = await write(serializeDiagram(snapshot), file);
+      if (!saved) return;
+      setFile(saved);
+      setSavedDiagram(snapshot);
     } catch (error) {
       showError(error);
     }
   };
+  const save = () => void saveWith(saveFile);
+  const saveAs = () => void saveWith(saveFileAs);
+  useSaveShortcuts(save, saveAs);
 
   // 書き出す画像は、図のファイルと同じ名前にする
   const exportImage = async (format: "svg" | "png") => {
@@ -115,9 +128,10 @@ function Editor() {
           onRedo={actions.redo}
           onAdd={add}
           fileName={file.name}
-          onOpen={(source) => void open(source)}
-          onSave={() => void save()}
-          onSaveAs={() => void saveAs()}
+          dirty={dirty}
+          onOpen={() => void open()}
+          onSave={save}
+          onSaveAs={saveAs}
           onExport={(format) => void exportImage(format)}
         />
       </header>

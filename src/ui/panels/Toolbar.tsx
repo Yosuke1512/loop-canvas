@@ -1,6 +1,6 @@
 // 画面上端のヘッダに並べる操作（ファイル、編集、要素の追加、画像の書き出し）。
 
-import { useRef, type ComponentType } from "react";
+import type { ComponentType } from "react";
 import type { NodeKind } from "../../core/model/types";
 import {
   IconBlock,
@@ -28,12 +28,14 @@ const PALETTE: { kind: NodeKind; label: string; icon: ComponentType }[] = [
 type Props = {
   canUndo: boolean;
   canRedo: boolean;
-  // 「保存」の保存先のファイル名
+  // 「上書き保存」の保存先のファイル名
   fileName: string;
+  // 保存していない変更があるか
+  dirty: boolean;
   onUndo: () => void;
   onRedo: () => void;
   onAdd: (kind: NodeKind) => void;
-  onOpen: (file: File) => void;
+  onOpen: () => void;
   onSave: () => void;
   onSaveAs: () => void;
   onExport: (format: "svg" | "png") => void;
@@ -43,6 +45,7 @@ export function Toolbar({
   canUndo,
   canRedo,
   fileName,
+  dirty,
   onUndo,
   onRedo,
   onAdd,
@@ -51,42 +54,30 @@ export function Toolbar({
   onSaveAs,
   onExport,
 }: Props) {
-  const fileInput = useRef<HTMLInputElement>(null);
-
   return (
     <div className="lc-toolbar">
       <div className="lc-toolbar-title">
         <LogoMark />
         <span className="lc-app-name">loop-canvas</span>
-        <span className="lc-file-name" title="「保存」の保存先">
-          {fileName}
+        <span className="lc-file-name" title="「上書き保存」の保存先">
+          <span className="lc-file-name-text">{fileName}</span>
+          {dirty && <span className="lc-file-dirty" role="img" aria-label="未保存の変更あり" title="保存していない変更があります" />}
         </span>
       </div>
 
       <div className="lc-toolbar-group" role="group" aria-label="ファイル">
-        <button type="button" onClick={() => fileInput.current?.click()}>
+        <button type="button" onClick={onOpen}>
           <IconOpen />
           開く
         </button>
-        <button type="button" onClick={onSave} title={`${fileName} に保存`}>
+        <button type="button" onClick={onSave} title={`${fileName} に上書き保存 (Ctrl+S)`}>
           <IconSave />
-          保存
+          上書き保存
         </button>
-        <button type="button" onClick={onSaveAs}>
+        <button type="button" onClick={onSaveAs} title="名前を付けて保存 (Ctrl+Shift+S)">
           <IconSaveAs />
           名前を付けて保存
         </button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".json,application/json"
-          hidden
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
-            if (file) onOpen(file);
-          }}
-        />
       </div>
 
       <div className="lc-toolbar-group" role="group" aria-label="編集">
