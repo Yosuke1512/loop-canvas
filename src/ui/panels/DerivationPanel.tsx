@@ -8,6 +8,7 @@ import type { Elements } from "../../core/sfg/build";
 import { fractionTex, polyToTex } from "../../core/tex/poly";
 import type { Tone } from "../../render/svg";
 import type { Highlight } from "../flow/useFlowBinding";
+import { IconChart } from "../icons";
 import { MathLabel } from "../math/MathLabel";
 import { Tex } from "../math/Tex";
 import type { DerivationState } from "../state/useDerivation";
@@ -46,7 +47,7 @@ function ExpandSection({
   if (!enabled) {
     return (
       <div className="lc-expand">
-        <button type="button" onClick={onEnable}>
+        <button type="button" className="lc-accent-button" onClick={onEnable}>
           s の有理関数に展開
         </button>
         <p className="lc-hint">ブロックの式を代入して、SymPy で整理します。初回は SymPy の読み込みに数十秒かかります</p>
@@ -152,7 +153,8 @@ export function DerivationPanel({
             <Tex tex={`\\displaystyle ${ratio} = ${fractionTex(result.numerator, result.denominator)}`} size={RESULT_SIZE} />
           </div>
           {result.paths.length === 0 && <p className="lc-hint">入力から出力への経路がありません</p>}
-          <button type="button" className="lc-analysis-toggle" onClick={onToggleAnalysis}>
+          <button type="button" className="lc-analysis-toggle lc-accent-button" onClick={onToggleAnalysis}>
+            <IconChart />
             {analysisOpen ? "ボード線図・応答を閉じる" : "ボード線図・応答を表示"}
           </button>
 

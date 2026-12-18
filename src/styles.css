@@ -1,19 +1,62 @@
-/* 色と線幅は src/render/svg.ts（SVG 書き出し）と合わせる */
+/* ==== デザイントークン ====
+   色は light-dark() でライト・ダークの両方を定義し、OS の設定に合わせて切り替える。
+   （React Flow もキャンバスの color-scheme を OS に追従させるので、それとそろう）
+   SVG / PNG の書き出しはこれとは別に、src/render/svg.ts の色（白地に黒）で描く。 */
 :root {
-  --lc-ink: #1a1a1a;
-  --lc-paper: #ffffff;
-  /* 画面上の信号線の色（src/render/svg.ts の SCREEN_WIRE_COLOR と合わせる） */
+  color-scheme: light dark;
+
+  /* 面と文字 */
+  --lc-bg: light-dark(#f4f5f8, #0d1015);
+  --lc-surface: light-dark(#ffffff, #161a21);
+  --lc-surface-2: light-dark(#f1f3f6, #1e232c);
+  --lc-surface-hover: light-dark(#e7eaef, #272d38);
+  --lc-border: light-dark(#e2e5ea, #272c36);
+  --lc-border-strong: light-dark(#cdd2da, #3a414e);
+  --lc-text: light-dark(#111827, #e6e8ec);
+  --lc-muted: light-dark(#6b7280, #9aa2b1);
+  --lc-subtle: light-dark(#9aa1ad, #6b7384);
+
+  /* 強調・状態 */
+  --lc-accent: light-dark(#2563eb, #5b8def);
+  --lc-accent-hover: light-dark(#1d4ed8, #7aa3f5);
+  --lc-accent-soft: light-dark(#e9f0ff, #1b2944);
+  --lc-danger: light-dark(#dc2626, #f87171);
+  --lc-danger-soft: light-dark(#fdecec, #3a1b1d);
+  --lc-highlight-soft: light-dark(#fff1e6, #3a2616);
+
+  /* ブロック線図（画面上） */
+  --lc-ink: light-dark(#1a1a1a, #e6e8ec);
+  --lc-node-fill: light-dark(#ffffff, #161a21);
+  /* 信号線は明暗どちらの背景でも見える緑（src/render/svg.ts の SCREEN_WIRE_COLOR と合わせる） */
   --lc-wire: #16a34a;
-  /* キャンバス上に直接描くラベル・符号の色。React Flow はキャンバスの color-scheme を OS のダークモードに
-     追従させるので、それに合わせて暗い背景では明るい色にする（light-dark() は使う側の要素で解決される） */
-  --lc-label: light-dark(var(--lc-ink), #e5e5e5);
-  --lc-selected: #2563eb;
-  --lc-muted: #6b6b6b;
-  --lc-border: #c8c8c8;
+  --lc-grid-dot: light-dark(#c5cad3, #2d333e);
+
+  /* グラフ */
+  --lc-chart-grid: light-dark(#e7e9ee, #262b35);
+  --lc-chart-grid-minor: light-dark(#f2f3f6, #1c2029);
+  --lc-chart-reference: light-dark(#b8bdc7, #4a5263);
+  --lc-chart-tick: light-dark(#5b6270, #9aa2b1);
+  --lc-series-1: light-dark(#2a78d6, #3987e5);
+  --lc-series-muted: light-dark(#a3a29c, #6b7280);
+  --lc-crosshair: light-dark(#8a8f99, #6b7384);
+
+  /* 形 */
+  --lc-radius: 12px;
+  --lc-radius-sm: 8px;
+  --lc-shadow-sm: 0 1px 2px light-dark(rgb(16 24 40 / 0.06), rgb(0 0 0 / 0.4));
+  --lc-shadow:
+    0 1px 2px light-dark(rgb(16 24 40 / 0.04), rgb(0 0 0 / 0.3)),
+    0 8px 24px light-dark(rgb(16 24 40 / 0.08), rgb(0 0 0 / 0.45));
+
+  /* 文字 */
+  --lc-font: "Inter", "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
   --lc-math-font: "Times New Roman", "Noto Serif", serif;
 
-  color: var(--lc-ink);
-  font-family: system-ui, sans-serif;
+  color: var(--lc-text);
+  font-family: var(--lc-font);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 html,
@@ -23,7 +66,12 @@ body,
   margin: 0;
 }
 
-/* 画面全体: 上端のヘッダと、その下の残りをすべて使うキャンバス */
+body {
+  background: var(--lc-bg);
+}
+
+/* ==== 画面全体: 上端のヘッダと、その下の残りをすべて使うキャンバス ==== */
+
 .lc-app {
   display: flex;
   flex-direction: column;
@@ -31,10 +79,13 @@ body,
 }
 
 .lc-header {
+  position: relative;
+  z-index: 10;
   flex: none;
-  padding: 6px 12px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--lc-border);
-  background: var(--lc-paper);
+  background: var(--lc-surface);
+  box-shadow: var(--lc-shadow-sm);
 }
 
 .lc-canvas {
@@ -42,10 +93,32 @@ body,
   flex: 1;
   min-height: 0;
 
+  /* React Flow の部品の色をトークンにそろえる */
+  --xy-background-color: var(--lc-bg);
+  --xy-background-pattern-dots-color: var(--lc-grid-dot);
   --xy-edge-stroke: var(--lc-wire);
-  --xy-edge-stroke-selected: var(--lc-selected);
-  --xy-connectionline-stroke: var(--lc-wire);
+  --xy-edge-stroke-selected: var(--lc-accent);
   --xy-edge-stroke-width: 1.5;
+  --xy-connectionline-stroke: var(--lc-wire);
+  --xy-selection-background-color: color-mix(in srgb, var(--lc-accent) 8%, transparent);
+  --xy-selection-border: 1px solid color-mix(in srgb, var(--lc-accent) 55%, transparent);
+  --xy-controls-button-background-color: var(--lc-surface);
+  --xy-controls-button-background-color-hover: var(--lc-surface-hover);
+  --xy-controls-button-color: var(--lc-text);
+  --xy-controls-button-color-hover: var(--lc-text);
+  --xy-controls-button-border-color: var(--lc-border);
+  --xy-controls-box-shadow: var(--lc-shadow);
+  --xy-attribution-background-color: transparent;
+}
+
+.lc-canvas .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--lc-border);
+  border-radius: 10px;
+}
+
+.lc-canvas .react-flow__attribution {
+  opacity: 0.6;
 }
 
 /* 矢印の定義だけを置く、見えない SVG */
@@ -56,15 +129,631 @@ body,
   overflow: hidden;
 }
 
-/* ---- ハンドル（結線用の接続点）: ノードにマウスを乗せたときと、結線中だけ表示する ---- */
+/* ==== ボタン・入力欄 ==== */
 
+:where(.lc-toolbar, .lc-panel) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: var(--lc-radius-sm);
+  background: transparent;
+  color: var(--lc-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+
+:where(.lc-toolbar, .lc-panel) button svg {
+  flex: none;
+  color: var(--lc-muted);
+}
+
+.lc-toolbar button:hover:not(:disabled) {
+  background: var(--lc-surface-hover);
+}
+
+.lc-panel button {
+  border-color: var(--lc-border);
+  background: var(--lc-surface-2);
+}
+
+.lc-panel button:hover:not(:disabled) {
+  background: var(--lc-surface-hover);
+}
+
+:where(.lc-toolbar, .lc-panel) button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* アイコンだけのボタン */
+:where(.lc-toolbar, .lc-panel) .lc-icon-button {
+  width: 32px;
+  padding: 0;
+}
+
+.lc-panel .lc-icon-button {
+  border-color: transparent;
+  background: transparent;
+}
+
+/* 主な操作（ボード線図・応答を表示、展開） */
+.lc-panel .lc-accent-button {
+  border-color: transparent;
+  background: var(--lc-accent-soft);
+  color: var(--lc-accent);
+}
+
+.lc-panel .lc-accent-button svg {
+  color: inherit;
+}
+
+.lc-panel .lc-accent-button:hover:not(:disabled) {
+  background: var(--lc-accent);
+  color: #fff;
+}
+
+.lc-panel :is(select, input:not([type="checkbox"], [type="range"])) {
+  height: 32px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--lc-border-strong);
+  border-radius: var(--lc-radius-sm);
+  background: var(--lc-surface);
+  color: var(--lc-text);
+  font: inherit;
+  font-size: 13px;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+
+.lc-panel :is(select, input:not([type="checkbox"], [type="range"])):focus {
+  border-color: var(--lc-accent);
+  box-shadow: 0 0 0 3px var(--lc-accent-soft);
+  outline: none;
+}
+
+.lc-panel input[aria-invalid="true"] {
+  border-color: var(--lc-danger);
+}
+
+.lc-panel input:is([type="checkbox"], [type="range"]) {
+  accent-color: var(--lc-accent);
+}
+
+:where(.lc-toolbar, .lc-panel) button:focus-visible {
+  outline: 2px solid var(--lc-accent);
+  outline-offset: 2px;
+}
+
+/* ==== ヘッダ ==== */
+
+/* グループの間は縦線で区切り、幅が足りなければ折り返す */
+.lc-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0;
+}
+
+.lc-toolbar-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: 16px;
+}
+
+.lc-logo {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #16a34a, #2563eb);
+  box-shadow: var(--lc-shadow-sm);
+  color: #fff;
+}
+
+.lc-app-name {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+/* 「保存」の保存先のファイル名 */
+.lc-file-name {
+  max-width: 220px;
+  overflow: hidden;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--lc-surface-2);
+  color: var(--lc-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lc-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px;
+  border-left: 1px solid var(--lc-border);
+}
+
+.lc-toolbar-label {
+  margin-right: 4px;
+  color: var(--lc-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* ==== パネル ==== */
+
+/* 右側のパネル列。画面に収まらなければスクロールする */
+.lc-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100% - 30px);
+  padding: 2px 2px 12px;
+  overflow-y: auto;
+}
+
+.lc-panel {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 10px;
+  width: 312px;
+  padding: 14px 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--lc-border);
+  border-radius: var(--lc-radius);
+  background: var(--lc-surface);
+  box-shadow: var(--lc-shadow);
+  color: var(--lc-text);
+  font-size: 13px;
+}
+
+.lc-panel-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.lc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lc-field-label,
+.lc-field > span {
+  color: var(--lc-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.lc-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lc-route-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.lc-sum-row {
+  display: flex;
+  gap: 6px;
+}
+
+.lc-sum-row select {
+  flex: 1;
+}
+
+.lc-panel .lc-sign-button {
+  width: 36px;
+  font-family: var(--lc-math-font);
+  font-size: 16px;
+}
+
+.lc-hint {
+  margin: 0;
+  color: var(--lc-muted);
+}
+
+.lc-error {
+  margin: 0;
+  color: var(--lc-danger);
+}
+
+.lc-expr-preview {
+  overflow-x: auto;
+}
+
+/* ==== 伝達関数パネル ==== */
+
+.lc-panel .lc-analysis-toggle {
+  align-self: flex-start;
+}
+
+.lc-derive-select {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.lc-derive-result {
+  padding: 6px 0;
+  overflow-x: auto;
+}
+
+.lc-expand {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 0;
+  border-top: 1px solid var(--lc-border);
+  border-bottom: 1px solid var(--lc-border);
+}
+
+.lc-expand > button {
+  align-self: flex-start;
+}
+
+.lc-derive-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lc-derive-details summary {
+  margin-bottom: 4px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lc-derive-details .lc-field-label,
+.lc-derive-issues .lc-field-label {
+  margin-top: 6px;
+}
+
+.lc-derive-item {
+  padding: 4px 8px;
+  overflow-x: auto;
+  border-radius: 6px;
+  transition: background-color 0.12s;
+}
+
+.lc-derive-item:hover {
+  background: var(--lc-highlight-soft);
+}
+
+.lc-derive-item.lc-issue {
+  color: var(--lc-danger);
+  line-height: 1.8;
+}
+
+.lc-derive-item.lc-issue .lc-math {
+  vertical-align: middle;
+}
+
+.lc-derive-item.lc-issue:hover {
+  background: var(--lc-danger-soft);
+}
+
+/* ==== 応答パネル ==== */
+
+.lc-analysis {
+  width: auto;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+}
+
+.lc-analysis-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lc-analysis-header .lc-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 応答の種類のタブ（セグメント） */
+.lc-tabs {
+  display: flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--lc-surface-2);
+}
+
+.lc-panel .lc-tab {
+  height: 28px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--lc-muted);
+}
+
+.lc-panel .lc-tab:hover:not(:disabled) {
+  background: transparent;
+  color: var(--lc-text);
+}
+
+.lc-panel .lc-tab[aria-selected="true"] {
+  border-color: var(--lc-border);
+  background: var(--lc-surface);
+  box-shadow: var(--lc-shadow-sm);
+  color: var(--lc-text);
+}
+
+.lc-analysis-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+
+.lc-analysis-params {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+
+.lc-analysis-param {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lc-analysis-param input[type="range"] {
+  width: 160px;
+}
+
+.lc-analysis-slider-hint {
+  flex-basis: 100%;
+  font-size: 12px;
+}
+
+.lc-analysis-param-value,
+.lc-analysis-range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lc-panel .lc-analysis-param-value input,
+.lc-panel .lc-analysis-time {
+  width: 72px;
+}
+
+.lc-analysis-readout {
+  min-height: 1.5em;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 時間応答の特性値（安定性・極・立ち上がり時間など） */
+.lc-analysis-characteristics {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--lc-border);
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-analysis-characteristics p {
+  margin: 0;
+}
+
+.lc-analysis-characteristics dl {
+  display: grid;
+  grid-template-columns: repeat(2, auto 1fr);
+  gap: 4px 12px;
+  margin: 6px 0 0;
+}
+
+.lc-analysis-characteristics dl > div {
+  display: contents;
+}
+
+.lc-analysis-characteristics dt {
+  color: var(--lc-muted);
+}
+
+.lc-analysis-characteristics dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+.lc-analysis-axis {
+  font-size: 12px;
+  text-align: center;
+}
+
+.lc-analysis-table summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lc-analysis-table table {
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-analysis-table th,
+.lc-analysis-table td {
+  padding: 3px 12px;
+  border-bottom: 1px solid var(--lc-border);
+  text-align: right;
+}
+
+.lc-analysis-table th {
+  color: var(--lc-muted);
+  font-weight: 500;
+}
+
+/* ==== グラフ ==== */
+
+.lc-plot {
+  margin: 0;
+}
+
+.lc-plot figcaption {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--lc-muted);
+  font-size: 12px;
+}
+
+.lc-plot svg {
+  display: block;
+}
+
+/* 凡例（系列が 2 本以上のとき）。文字は文字の色のまま、横の短い線で系列を示す */
+.lc-plot-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lc-text);
+}
+
+.lc-plot-key {
+  display: inline-block;
+  width: 16px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.lc-plot-key--primary {
+  background: var(--lc-series-1);
+}
+
+.lc-plot-key--muted {
+  background: var(--lc-series-muted);
+}
+
+/* 補助線は控えめに。0 dB や -180° などの基準線だけ少し濃くする */
+.lc-plot-grid {
+  stroke: var(--lc-chart-grid);
+  stroke-width: 1;
+}
+
+.lc-plot-grid-minor {
+  stroke: var(--lc-chart-grid-minor);
+  stroke-width: 1;
+}
+
+.lc-plot-reference {
+  stroke: var(--lc-chart-reference);
+  stroke-width: 1;
+}
+
+.lc-plot-tick {
+  fill: var(--lc-chart-tick);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-plot-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* 応答は青、比べるための入力は灰色 */
+.lc-plot-line--primary {
+  stroke: var(--lc-series-1);
+}
+
+.lc-plot-line--muted {
+  stroke: var(--lc-series-muted);
+}
+
+.lc-plot-hover line {
+  stroke: var(--lc-crosshair);
+  stroke-width: 1;
+}
+
+.lc-plot-hover circle {
+  stroke: var(--lc-surface);
+  stroke-width: 2;
+}
+
+.lc-plot-dot--primary {
+  fill: var(--lc-series-1);
+}
+
+.lc-plot-dot--muted {
+  fill: var(--lc-series-muted);
+}
+
+/* ナイキスト線図の目印: 単位円（|T| = 1）、-1 の点、ω が増える向きの矢印 */
+.lc-nyquist-unit-circle {
+  fill: none;
+  stroke: var(--lc-chart-reference);
+  stroke-opacity: 0.6;
+  stroke-width: 1;
+}
+
+.lc-nyquist-critical {
+  fill: var(--lc-text);
+}
+
+.lc-nyquist-arrow {
+  fill: var(--lc-series-1);
+}
+
+.lc-nyquist-hover {
+  stroke: var(--lc-surface);
+  stroke-width: 2;
+}
+
+.lc-plot-hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+/* ==== キャンバス上のブロック線図 ==== */
+
+/* ハンドル（結線用の接続点）: ノードにマウスを乗せたときと、結線中だけ表示する */
 .lc-canvas .react-flow__handle {
   width: 9px;
   height: 9px;
   min-width: 0;
   min-height: 0;
-  border: 1.5px solid var(--lc-selected);
-  background: var(--lc-paper);
+  border: 1.5px solid var(--lc-accent);
+  background: var(--lc-surface);
   opacity: 0;
   transition: opacity 0.1s;
 }
@@ -75,10 +764,8 @@ body,
 }
 
 .lc-canvas .react-flow__handle.connectingto.valid {
-  background: var(--lc-selected);
+  background: var(--lc-accent);
 }
-
-/* ---- ノード ---- */
 
 .lc-math {
   display: inline-block;
@@ -92,7 +779,8 @@ body,
 
 .lc-terminal {
   padding: 2px 4px;
-  color: var(--lc-label);
+  border-radius: 4px;
+  color: var(--lc-ink);
 }
 
 .lc-block {
@@ -103,7 +791,9 @@ body,
   padding: 0 12px;
   box-sizing: border-box;
   border: 1.5px solid var(--lc-ink);
-  background: var(--lc-paper);
+  border-radius: 3px;
+  background: var(--lc-node-fill);
+  color: var(--lc-ink);
 }
 
 .lc-sum {
@@ -113,9 +803,9 @@ body,
   box-sizing: border-box;
   border: 1.5px solid var(--lc-ink);
   border-radius: 50%;
-  background: var(--lc-paper);
+  background: var(--lc-node-fill);
   /* 円の外に描く符号の色（強調表示のときは .lc-tone-* の color で上書きする） */
-  color: var(--lc-label);
+  color: var(--lc-ink);
 }
 
 /* 符号は円の外側、入ってくる線の脇に置く（横からの入力は線の上、縦からの入力は線の左） */
@@ -184,12 +874,12 @@ body,
 }
 
 .react-flow__node.selected :is(.lc-block, .lc-sum, .lc-terminal) {
-  outline: 2px solid var(--lc-selected);
-  outline-offset: 2px;
+  outline: 2px solid var(--lc-accent);
+  outline-offset: 3px;
 }
 
 .react-flow__node.selected .lc-branch::after {
-  background: var(--lc-selected);
+  background: var(--lc-accent);
 }
 
 /* 導出の途中経過・図の問題箇所の強調表示（色は src/render/svg.ts の TONE_COLOR と合わせる） */
@@ -214,21 +904,20 @@ body,
   background: var(--lc-tone);
 }
 
-/* ---- 信号線 ---- */
-
+/* 信号線のラベル */
 .lc-wire-label {
-  color: var(--lc-label);
+  color: var(--lc-ink);
   pointer-events: none;
 }
 
 .react-flow__edge.selected .lc-wire-label {
-  color: var(--lc-selected);
+  color: var(--lc-accent);
 }
 
 /* 選択中の信号線の区間ごとのつまみ。ドラッグでその区間を平行移動する */
 .lc-segment-handle {
-  fill: var(--lc-paper);
-  stroke: var(--lc-selected);
+  fill: var(--lc-surface);
+  stroke: var(--lc-accent);
   stroke-width: 1.5;
   pointer-events: all;
 }
@@ -242,480 +931,5 @@ body,
 }
 
 .lc-segment-handle:hover {
-  fill: var(--lc-selected);
-}
-
-/* ---- パネル ---- */
-
-/* ヘッダの操作。グループの間は縦線で区切り、幅が足りなければ折り返す */
-.lc-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 0;
-}
-
-.lc-toolbar-title {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-right: 12px;
-}
-
-.lc-app-name {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-/* 「保存」の保存先のファイル名 */
-.lc-file-name {
-  max-width: 200px;
-  overflow: hidden;
-  color: var(--lc-muted);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lc-toolbar-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 12px;
-  border-left: 1px solid var(--lc-border);
-}
-
-.lc-toolbar-label {
-  margin-right: 2px;
-  color: var(--lc-muted);
-  font-size: 12px;
-}
-
-.lc-toolbar button,
-.lc-panel button,
-.lc-panel select,
-.lc-panel input:not([type="checkbox"], [type="range"]) {
-  padding: 4px 8px;
-  border: 1px solid var(--lc-border);
-  border-radius: 4px;
-  background: var(--lc-paper);
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-}
-
-.lc-toolbar button,
-.lc-panel button {
-  cursor: pointer;
-}
-
-.lc-toolbar button:disabled,
-.lc-panel button:disabled {
-  color: #a0a0a0;
-  cursor: default;
-}
-
-/* 右側のパネル列。画面に収まらなければスクロールする */
-.lc-side {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: calc(100% - 30px);
-  overflow-y: auto;
-}
-
-.lc-panel {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  gap: 8px;
-  width: 300px;
-  padding: 10px 12px;
-  box-sizing: border-box;
-  border: 1px solid var(--lc-border);
-  border-radius: 6px;
-  background: var(--lc-paper);
-  font-size: 13px;
-}
-
-.lc-panel-title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.lc-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.lc-field-label,
-.lc-field > span {
-  color: var(--lc-muted);
-}
-
-.lc-check {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.lc-route-row {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-.lc-sum-row {
-  display: flex;
-  gap: 4px;
-}
-
-.lc-sum-row select {
-  flex: 1;
-}
-
-.lc-panel .lc-sign-button {
-  width: 32px;
-  font-family: var(--lc-math-font);
-  font-size: 15px;
-}
-
-.lc-hint {
-  margin: 0;
-  color: var(--lc-muted);
-}
-
-.lc-panel .lc-analysis-toggle {
-  align-self: flex-start;
-}
-
-/* ---- ボード線図 ---- */
-
-.lc-analysis {
-  width: auto;
-  max-height: calc(100vh - 60px);
-  overflow-y: auto;
-}
-
-.lc-analysis-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.lc-analysis-header .lc-panel-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.lc-analysis-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 16px;
-}
-
-.lc-analysis-params {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 24px;
-}
-
-.lc-analysis-param {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.lc-analysis-param input[type="range"] {
-  width: 160px;
-}
-
-.lc-analysis-slider-hint {
-  flex-basis: 100%;
-  font-size: 12px;
-}
-
-.lc-analysis-param-value,
-.lc-analysis-range {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.lc-panel .lc-analysis-param-value input,
-.lc-panel .lc-analysis-time {
-  width: 64px;
-}
-
-.lc-panel .lc-analysis-param-value input[aria-invalid="true"],
-.lc-panel .lc-analysis-time[aria-invalid="true"] {
-  border-color: #dc2626;
-}
-
-/* 時間応答の特性値（安定性・極・立ち上がり時間など） */
-.lc-analysis-characteristics {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 0;
-  border-top: 1px solid #ececec;
-  font-variant-numeric: tabular-nums;
-}
-
-.lc-analysis-characteristics p {
-  margin: 0;
-}
-
-.lc-analysis-characteristics dl {
-  display: grid;
-  grid-template-columns: repeat(2, auto 1fr);
-  gap: 2px 12px;
-  margin: 4px 0 0;
-}
-
-.lc-analysis-characteristics dl > div {
-  display: contents;
-}
-
-.lc-analysis-characteristics dt {
-  color: var(--lc-muted);
-}
-
-.lc-analysis-characteristics dd {
-  margin: 0;
-}
-
-/* 応答の種類のタブ */
-.lc-tabs {
-  display: flex;
-  gap: 4px;
-}
-
-.lc-panel .lc-tab[aria-selected="true"] {
-  border-color: var(--lc-selected);
-  background: var(--lc-selected);
-  color: var(--lc-paper);
-}
-
-.lc-analysis-readout {
-  min-height: 1.4em;
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.lc-plot {
-  margin: 0;
-}
-
-.lc-plot figcaption {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  color: var(--lc-muted);
-  font-size: 12px;
-}
-
-/* 凡例（系列が 2 本以上のとき）。文字は文字の色のまま、横の短い線で系列を示す */
-.lc-plot-legend {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--lc-ink);
-}
-
-.lc-plot-key {
-  display: inline-block;
-  width: 16px;
-  height: 2px;
-  border-radius: 1px;
-}
-
-.lc-plot-key--primary {
-  background: #2a78d6;
-}
-
-.lc-plot-key--muted {
-  background: #a3a29c;
-}
-
-.lc-plot svg {
-  display: block;
-}
-
-/* 補助線は控えめに。0 dB と -180° の基準線だけ少し濃くする */
-.lc-plot-grid {
-  stroke: #e6e6e3;
-  stroke-width: 1;
-}
-
-.lc-plot-grid-minor {
-  stroke: #f1f1ef;
-  stroke-width: 1;
-}
-
-.lc-plot-reference {
-  stroke: #b5b4ae;
-  stroke-width: 1;
-}
-
-.lc-plot-tick {
-  fill: #52514e;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.lc-plot-line {
-  fill: none;
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-/* 応答は青、比べるための入力は灰色 */
-.lc-plot-line--primary {
-  stroke: #2a78d6;
-}
-
-.lc-plot-line--muted {
-  stroke: #a3a29c;
-}
-
-.lc-plot-hover line {
-  stroke: #8a8984;
-  stroke-width: 1;
-}
-
-.lc-plot-hover circle {
-  stroke: var(--lc-paper);
-  stroke-width: 2;
-}
-
-.lc-plot-dot--primary {
-  fill: #2a78d6;
-}
-
-.lc-plot-dot--muted {
-  fill: #a3a29c;
-}
-
-/* ナイキスト線図の目印: 単位円（|T| = 1）、-1 の点、ω が増える向きの矢印 */
-.lc-nyquist-unit-circle {
-  fill: none;
-  stroke: #d6d5d0;
-  stroke-width: 1;
-}
-
-.lc-nyquist-critical {
-  fill: var(--lc-ink);
-}
-
-.lc-nyquist-arrow {
-  fill: #2a78d6;
-}
-
-.lc-nyquist-hover {
-  stroke: var(--lc-paper);
-  stroke-width: 2;
-}
-
-.lc-plot-hit {
-  fill: transparent;
-  cursor: crosshair;
-}
-
-.lc-analysis-axis {
-  font-size: 12px;
-  text-align: center;
-}
-
-.lc-analysis-table table {
-  margin-top: 6px;
-  border-collapse: collapse;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.lc-analysis-table th,
-.lc-analysis-table td {
-  padding: 2px 12px;
-  border-bottom: 1px solid #ececec;
-  text-align: right;
-}
-
-.lc-error {
-  margin: 0;
-  color: #dc2626;
-}
-
-.lc-derive-select {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.lc-derive-result {
-  padding: 8px 0;
-  overflow-x: auto;
-}
-
-.lc-expr-preview {
-  overflow-x: auto;
-}
-
-.lc-expand {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 0;
-  border-top: 1px solid #ececec;
-  border-bottom: 1px solid #ececec;
-}
-
-.lc-expand > button {
-  align-self: flex-start;
-}
-
-.lc-derive-details {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.lc-derive-details summary {
-  margin-bottom: 4px;
-  cursor: pointer;
-}
-
-.lc-derive-details .lc-field-label,
-.lc-derive-issues .lc-field-label {
-  margin-top: 6px;
-}
-
-.lc-derive-item {
-  padding: 3px 6px;
-  overflow-x: auto;
-  border-radius: 4px;
-}
-
-.lc-derive-item:hover {
-  background: #fff1e6;
-}
-
-.lc-derive-item.lc-issue {
-  color: #b91c1c;
-  line-height: 1.8;
-}
-
-.lc-derive-item.lc-issue .lc-math {
-  vertical-align: middle;
-}
-
-.lc-derive-item.lc-issue:hover {
-  background: #fee2e2;
+  fill: var(--lc-accent);
 }

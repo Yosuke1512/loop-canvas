@@ -22,6 +22,7 @@ import {
   fromSliderPosition,
   toSliderPosition,
 } from "../charts/scale";
+import { IconClose } from "../icons";
 import { MathLabel } from "../math/MathLabel";
 import { Tex } from "../math/Tex";
 import type { DiagramActions } from "../state/useDiagramHistory";
@@ -493,8 +494,8 @@ export function AnalysisPanel({ diagram, numerator, denominator, ratio, actions,
         <h2 className="lc-panel-title">
           応答 <Tex tex={ratio} size={14} />
         </h2>
-        <button type="button" onClick={onClose} aria-label="応答を閉じる">
-          ×
+        <button type="button" className="lc-icon-button" onClick={onClose} aria-label="応答を閉じる" title="閉じる">
+          <IconClose />
         </button>
       </div>
 
