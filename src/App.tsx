@@ -1,5 +1,6 @@
 // 画面全体。開いたときは作業フォルダを選ぶ画面を出し、選んだら
 // 上端のヘッダ、左の作業フォルダの一覧、図を編集するペインを並べる。
+// スマホの画面では、作業フォルダの一覧はヘッダのボタンで開閉する（図に重ねて出す）。
 // ブロックのダブルクリックで、そのブロックの中身を設計する子の図を右のペインに開く。
 // 子の図を保存すると、その伝達関数を親の図のブロックの式に反映する。
 
@@ -14,8 +15,10 @@ import { DEFAULT_FILE_NAME, saveFile, type DiagramFile } from "./io/file";
 import { folderOf, openInFolder, subsystemFileName, suggestedSubsystemName } from "./io/folder";
 import { ARROW_MARKERS } from "./render/svg";
 import { Editor, type EditorHandle } from "./ui/Editor";
+import { IconFolder } from "./ui/icons";
 import { FileTree } from "./ui/panels/FileTree";
 import { StartScreen } from "./ui/StartScreen";
+import { useCompactLayout } from "./ui/state/useMediaQuery";
 
 type Pane = "main" | "sub";
 
@@ -41,6 +44,9 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
   const [treeVersion, setTreeVersion] = useState(0);
   const refreshTree = () => setTreeVersion((v) => v + 1);
   const main = useRef<EditorHandle>(null);
+  const compact = useCompactLayout();
+  // スマホの画面で、作業フォルダの一覧を開いているか
+  const [filesOpen, setFilesOpen] = useState(false);
 
   const confirmCloseSub = () =>
     !sub || !subDirty || window.confirm(`${sub.file.name} に保存していない変更があります。保存せずに閉じますか？`);
@@ -119,18 +125,35 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
 
   // 一覧で選んだファイルを左のペインに開く（既に開いていれば、左のペインを操作対象にするだけ）
   const openFromTree = async (handle: FileSystemFileHandle) => {
+    setFilesOpen(false);
     if (mainFile.handle && (await mainFile.handle.isSameEntry(handle))) setActive("main");
     else main.current?.open(handle);
   };
 
   return (
-    <div className="lc-app">
-      <header className="lc-header" ref={setToolbarSlot} />
+    <div className={compact ? "lc-app lc-app--compact" : "lc-app"}>
+      <header className="lc-header">
+        {compact && root && (
+          <button
+            type="button"
+            className="lc-icon-button"
+            onClick={() => setFilesOpen((open) => !open)}
+            aria-expanded={filesOpen}
+            aria-label="作業フォルダの一覧"
+            title="作業フォルダの一覧"
+          >
+            <IconFolder />
+          </button>
+        )}
+        <div className="lc-header-slot" ref={setToolbarSlot} />
+      </header>
       {/* 矢印の定義だけを置く、見えない SVG（両方のペインの信号線が参照する） */}
       <svg className="lc-defs" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<defs>${ARROW_MARKERS}</defs>` }} />
       <div className="lc-workspace">
+        {compact && filesOpen && <div className="lc-backdrop" onClick={() => setFilesOpen(false)} />}
         {root && (
           <FileTree
+            open={!compact || filesOpen}
             root={root}
             selected={active === "sub" ? sub?.file.handle : mainFile.handle}
             version={treeVersion}

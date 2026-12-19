@@ -1,14 +1,13 @@
 // ナイキスト線図。縦横を同じ縮尺にし、ω > 0 の部分に ω が増える向きの矢印を付ける。
 // 原点を通る軸、単位円（|T| = 1）、-1 の点を目印として描く。
 
-import type { PointerEvent } from "react";
+import { useContext, type PointerEvent } from "react";
 import type { Extent, NyquistData } from "../../core/freq/nyquist";
+import { PlotWidthContext } from "./plotWidth";
 import { GENERIC_STEPS, formatNumber, niceTicks } from "./scale";
 
-const WIDTH = 600;
 const HEIGHT = 380;
 const MARGIN = { left: 48, right: 14, top: 10, bottom: 24 };
-const INNER_WIDTH = WIDTH - MARGIN.left - MARGIN.right;
 const INNER_HEIGHT = HEIGHT - MARGIN.top - MARGIN.bottom;
 // 画面の外の遠い点は、この範囲に押し込めて描く（座標が極端に大きくならないように）
 const CLAMP = 10_000;
@@ -24,6 +23,8 @@ type Props = {
 };
 
 export function NyquistPlot({ data, extent, hover, onHover }: Props) {
+  const width = useContext(PlotWidthContext);
+  const INNER_WIDTH = width - MARGIN.left - MARGIN.right;
   // 縦横を同じ縮尺にして、範囲の中心を描画領域の中心に合わせる
   const scale = Math.min(INNER_WIDTH / (extent.xMax - extent.xMin), INNER_HEIGHT / (extent.yMax - extent.yMin));
   const cx = (extent.xMin + extent.xMax) / 2;
@@ -106,7 +107,7 @@ export function NyquistPlot({ data, extent, hover, onHover }: Props) {
           <span className="lc-plot-key lc-plot-key--muted" />ω &lt; 0
         </span>
       </figcaption>
-      <svg width={WIDTH} height={HEIGHT} role="img" aria-label="ナイキスト線図">
+      <svg width={width} height={HEIGHT} role="img" aria-label="ナイキスト線図">
         <defs>
           <clipPath id={clipId}>
             <rect x={MARGIN.left} y={MARGIN.top} width={INNER_WIDTH} height={INNER_HEIGHT} />
@@ -153,7 +154,9 @@ export function NyquistPlot({ data, extent, hover, onHover }: Props) {
           width={INNER_WIDTH}
           height={INNER_HEIGHT}
           onPointerMove={onPointerMove}
-          onPointerLeave={() => onHover(undefined)}
+          // 指では、触れた点の値を出し、次に触れるまで残す（指を離すと pointerleave が来るので、それでは消さない）
+          onPointerDown={onPointerMove}
+          onPointerLeave={(event) => event.pointerType !== "touch" && onHover(undefined)}
         />
       </svg>
     </figure>

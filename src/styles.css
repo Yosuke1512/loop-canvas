@@ -68,6 +68,8 @@ body,
 
 body {
   background: var(--lc-bg);
+  /* スマホで、下に引っ張っての再読み込みや、ページ全体の跳ね返りを起こさない */
+  overscroll-behavior: none;
 }
 
 /* ==== 画面全体: 上端のヘッダと、その下の残りをすべて使うキャンバス ==== */
@@ -76,20 +78,32 @@ body {
   display: flex;
   flex-direction: column;
   height: 100%;
+  /* スマホのブラウザで、アドレスバーの出し入れに合わせる */
+  height: 100dvh;
 }
 
 .lc-header {
   position: relative;
   z-index: 10;
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: 4px;
   padding: 8px 16px;
   border-bottom: 1px solid var(--lc-border);
   background: var(--lc-surface);
   box-shadow: var(--lc-shadow-sm);
 }
 
+/* 操作ボタン（操作対象のペインが、ここに置く） */
+.lc-header-slot {
+  flex: 1;
+  min-width: 0;
+}
+
 /* 作業フォルダの一覧と、図を編集するペイン。ブロックの中身の図を開くとペインを左右に分割する */
 .lc-workspace {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -116,6 +130,10 @@ body {
   min-height: 0;
   border-right: 1px solid var(--lc-border-strong);
   background: var(--lc-surface);
+}
+
+.lc-sidebar[hidden] {
+  display: none;
 }
 
 .lc-sidebar-header {
@@ -306,6 +324,12 @@ body {
   opacity: 0.6;
 }
 
+/* 範囲選択に切り替えているときのボタン */
+.lc-canvas .react-flow__controls-button.lc-control-on {
+  background: var(--lc-accent-soft);
+  color: var(--lc-accent);
+}
+
 /* 矢印の定義だけを置く、見えない SVG */
 .lc-defs {
   position: absolute;
@@ -316,7 +340,7 @@ body {
 
 /* ==== ボタン・入力欄 ==== */
 
-:where(.lc-toolbar, .lc-panel, .lc-pane-bar, .lc-sidebar-header, .lc-start) button {
+:where(.lc-header, .lc-panel, .lc-pane-bar, .lc-sidebar-header, .lc-start) button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -339,12 +363,12 @@ body {
     color 0.12s;
 }
 
-:where(.lc-toolbar, .lc-panel, .lc-pane-bar, .lc-sidebar-header, .lc-start) button svg {
+:where(.lc-header, .lc-panel, .lc-pane-bar, .lc-sidebar-header, .lc-start) button svg {
   flex: none;
   color: var(--lc-muted);
 }
 
-:is(.lc-toolbar, .lc-pane-bar, .lc-sidebar-header) button:hover:not(:disabled) {
+:is(.lc-header, .lc-pane-bar, .lc-sidebar-header) button:hover:not(:disabled) {
   background: var(--lc-surface-hover);
 }
 
@@ -357,13 +381,13 @@ body {
   background: var(--lc-surface-hover);
 }
 
-:where(.lc-toolbar, .lc-panel, .lc-pane-bar, .lc-sidebar-header, .lc-start) button:disabled {
+:where(.lc-header, .lc-panel, .lc-pane-bar, .lc-sidebar-header, .lc-start) button:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
 /* アイコンだけのボタン */
-:where(.lc-toolbar, .lc-panel, .lc-pane-bar, .lc-sidebar-header, .lc-start) .lc-icon-button {
+:where(.lc-header, .lc-panel, .lc-pane-bar, .lc-sidebar-header, .lc-start) .lc-icon-button {
   width: 32px;
   padding: 0;
 }
@@ -423,7 +447,7 @@ body {
   accent-color: var(--lc-accent);
 }
 
-:where(.lc-toolbar, .lc-panel, .lc-pane-bar, .lc-sidebar-header, .lc-start) button:focus-visible {
+:where(.lc-header, .lc-panel, .lc-pane-bar, .lc-sidebar-header, .lc-start) button:focus-visible {
   outline: 2px solid var(--lc-accent);
   outline-offset: 2px;
 }
@@ -434,6 +458,7 @@ body {
   display: grid;
   place-items: center;
   height: 100%;
+  height: 100dvh;
   padding: 16px;
   box-sizing: border-box;
 }
@@ -664,6 +689,22 @@ body {
   border-radius: 6px;
   background: var(--lc-surface-2);
   font-size: 12px;
+}
+
+/* 選んだ要素の削除 */
+.lc-panel .lc-danger-button {
+  align-self: flex-start;
+  border-color: transparent;
+  background: transparent;
+  color: var(--lc-danger);
+}
+
+.lc-panel .lc-danger-button svg {
+  color: inherit;
+}
+
+.lc-panel .lc-danger-button:hover:not(:disabled) {
+  background: var(--lc-danger-soft);
 }
 
 .lc-hint {
@@ -1235,4 +1276,237 @@ body {
 
 .lc-segment-handle:hover {
   fill: var(--lc-accent);
+}
+
+/* つまみの周りの見えない当たり（指で操作する端末だけで使う） */
+.lc-segment-hit {
+  display: none;
+  fill: transparent;
+  pointer-events: all;
+}
+
+/* ==== スマホの画面（.lc-app--compact）====
+   ヘッダは 1 行に詰め、パネルはキャンバスの下（下端のボタンで切り替え）、応答パネルはペイン全体に重ねる。
+   作業フォルダの一覧は、ヘッダのボタンで図の上に重ねて出す。分割したペインは上下に並べる */
+
+.lc-app--compact .lc-header {
+  padding: 6px 8px;
+}
+
+.lc-toolbar--compact {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lc-toolbar--compact .lc-toolbar-title {
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+  margin-right: 0;
+}
+
+.lc-toolbar--compact .lc-file-name {
+  min-width: 0;
+  max-width: none;
+}
+
+.lc-toolbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.lc-app--compact .lc-header button {
+  height: 40px;
+}
+
+.lc-app--compact .lc-header .lc-icon-button {
+  width: 40px;
+}
+
+/* ヘッダのボタンで開く操作の一覧。ヘッダのすぐ下、右端に出す */
+.lc-menu {
+  position: fixed;
+  inset: 56px 8px auto auto;
+  min-width: 200px;
+  margin: 0;
+  padding: 6px;
+  box-sizing: border-box;
+  border: 1px solid var(--lc-border);
+  border-radius: var(--lc-radius);
+  background: var(--lc-surface);
+  box-shadow: var(--lc-shadow);
+  color: var(--lc-text);
+}
+
+.lc-menu:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lc-app--compact .lc-menu button {
+  justify-content: flex-start;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+
+.lc-app--compact .lc-workspace {
+  flex-direction: column;
+}
+
+.lc-app--compact .lc-pane + .lc-pane {
+  border-top: 1px solid var(--lc-border-strong);
+  border-left: 0;
+}
+
+/* 作業フォルダの一覧は、図の上に重ねる */
+.lc-app--compact .lc-sidebar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 30;
+  width: min(300px, 85%);
+  box-shadow: var(--lc-shadow);
+}
+
+.lc-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: rgb(0 0 0 / 0.3);
+}
+
+.lc-app--compact .lc-tree-item {
+  height: 40px;
+  font-size: 15px;
+}
+
+/* キャンバスの下のパネル。下端のボタンで切り替え、もう一度押すと閉じる */
+.lc-sheet {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: 60%;
+  border-top: 1px solid var(--lc-border-strong);
+  background: var(--lc-surface);
+}
+
+.lc-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--lc-border);
+}
+
+.lc-sheet-body .lc-panel {
+  width: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.lc-sheet-tabs {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+}
+
+.lc-sheet-tabs button {
+  flex: 1;
+  height: 40px;
+  border: 1px solid var(--lc-border);
+  border-radius: var(--lc-radius-sm);
+  background: var(--lc-surface-2);
+  color: var(--lc-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lc-sheet-tabs button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--lc-accent-soft);
+  color: var(--lc-accent);
+}
+
+.lc-sheet-tabs button:focus-visible {
+  outline: 2px solid var(--lc-accent);
+  outline-offset: 2px;
+}
+
+/* 応答パネルは、ペイン全体に重ねる */
+.lc-analysis-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  overflow-y: auto;
+  background: var(--lc-surface);
+}
+
+.lc-analysis-overlay .lc-analysis {
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.lc-analysis-overlay .lc-tabs {
+  flex-wrap: wrap;
+}
+
+.lc-analysis-overlay .lc-analysis-characteristics dl {
+  grid-template-columns: auto 1fr;
+}
+
+.lc-analysis-overlay .lc-analysis-table {
+  overflow-x: auto;
+}
+
+/* ==== 指で操作する端末 ==== */
+@media (pointer: coarse) {
+  /* 長押しで文字の選択やメニューが出ないようにする */
+  .lc-canvas {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  /* つなぐ口は、選んだノードと、つなぐ途中だけ出す（ノードをドラッグしようとして線を引き始めないように）。
+     指で押しやすいよう、見えない当たりを周りに広げる */
+  .lc-canvas .react-flow__node .react-flow__handle {
+    pointer-events: none;
+  }
+
+  .lc-canvas:not(.lc-connecting) .react-flow__node:not(.selected):hover .react-flow__handle {
+    opacity: 0;
+  }
+
+  .lc-canvas .react-flow__node.selected .react-flow__handle,
+  .lc-canvas.lc-connecting .react-flow__node .react-flow__handle {
+    opacity: 1;
+    pointer-events: all;
+  }
+
+  .lc-canvas .react-flow__handle::after {
+    position: absolute;
+    inset: -12px;
+    border-radius: 50%;
+    content: "";
+  }
+
+  .lc-segment-hit {
+    display: inline;
+  }
+
+  /* iOS は 16px 未満の入力欄にフォーカスすると画面を拡大するので、16px にする */
+  .lc-panel :is(select, input:not([type="checkbox"], [type="range"])) {
+    font-size: 16px;
+  }
 }

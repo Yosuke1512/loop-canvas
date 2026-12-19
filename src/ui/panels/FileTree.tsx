@@ -6,6 +6,8 @@ import { listFolder, type FolderEntry } from "../../io/folder";
 import { IconChevron, IconFile, IconFolder, IconRefresh } from "../icons";
 
 type Props = {
+  // 出しているか（スマホの画面では、ヘッダのボタンで開閉する。閉じても開いたフォルダは覚えておく）
+  open: boolean;
   root: FileSystemDirectoryHandle;
   // 操作対象のペインで開いているファイル（一覧で強調する）
   selected?: FileSystemFileHandle;
@@ -19,7 +21,7 @@ const INDENT = 14;
 
 type Shared = { selectedPath?: string; version: number; onOpen: (file: FileSystemFileHandle) => void };
 
-export function FileTree({ root, selected, version, onOpen }: Props) {
+export function FileTree({ open, root, selected, version, onOpen }: Props) {
   const [reloads, setReloads] = useState(0);
   // 作業フォルダからの、強調するファイルのパス（例: models/motor.json）
   const [selectedPath, setSelectedPath] = useState<string>();
@@ -33,7 +35,7 @@ export function FileTree({ root, selected, version, onOpen }: Props) {
   }, [root, selected]);
 
   return (
-    <aside className="lc-sidebar" aria-label="作業フォルダ">
+    <aside className="lc-sidebar" aria-label="作業フォルダ" hidden={!open}>
       <div className="lc-sidebar-header">
         <IconFolder />
         <span className="lc-sidebar-title" title={root.name}>

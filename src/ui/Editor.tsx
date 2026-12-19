@@ -1,7 +1,17 @@
 // 1 つの図を編集するペイン（キャンバスと各パネル）。
 // ペインを左右に分割したときは、操作対象のペイン（active）だけがヘッダに操作ボタンを出し、ショートカットを受け付ける。
+// スマホの画面では、パネルをキャンバスの下に切り替えて出し、応答パネルはペイン全体に重ねる。
 
-import { Background, ConnectionLineType, Controls, Panel, ReactFlow, SelectionMode, useReactFlow } from "@xyflow/react";
+import {
+  Background,
+  ConnectionLineType,
+  ControlButton,
+  Controls,
+  Panel,
+  ReactFlow,
+  SelectionMode,
+  useReactFlow,
+} from "@xyflow/react";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { addNode, updateWire } from "../core/model/edit";
@@ -19,7 +29,7 @@ import { nodeTypes } from "./flow/nodes";
 import { useFlowBinding, type Highlight } from "./flow/useFlowBinding";
 import { edgeTypes } from "./flow/WireEdge";
 import { WireEditingContext, type WireEditing } from "./flow/wireEditing";
-import { IconClose } from "./icons";
+import { IconClose, IconSelect } from "./icons";
 import { Tex } from "./math/Tex";
 import { AnalysisPanel } from "./panels/AnalysisPanel";
 import { DerivationPanel } from "./panels/DerivationPanel";
@@ -27,6 +37,7 @@ import { PropertyPanel } from "./panels/PropertyPanel";
 import { Toolbar } from "./panels/Toolbar";
 import { useDerivation } from "./state/useDerivation";
 import { useDiagramHistory } from "./state/useDiagramHistory";
+import { useCompactLayout, useTouch } from "./state/useMediaQuery";
 import { useSaveShortcuts } from "./state/useSaveShortcuts";
 import { useUndoRedoShortcuts } from "./state/useUndoRedoShortcuts";
 import { useUnsavedChangesWarning } from "./state/useUnsavedChangesWarning";
@@ -69,6 +80,15 @@ const showError = (error: unknown) => alert(error instanceof Error ? error.messa
 
 // 図全体を表示するときの余白。右上のパネル（幅 312px）に図が隠れないように、右を広く空ける
 const FIT_VIEW_OPTIONS = { padding: { top: "40px", bottom: "40px", left: "40px", right: "360px" } } as const;
+// スマホの画面では、パネルはキャンバスの下に出すので、四方とも同じ余白にする
+const FIT_VIEW_COMPACT = { padding: "24px" } as const;
+
+// スマホの画面で、キャンバスの下に切り替えて出すパネル
+type Sheet = "properties" | "derivation";
+const SHEETS: { sheet: Sheet; label: string }[] = [
+  { sheet: "properties", label: "編集" },
+  { sheet: "derivation", label: "伝達関数" },
+];
 
 export function Editor({
   ref,
@@ -95,6 +115,13 @@ export function Editor({
   const { flowProps, selection, select, measured, routes } = useFlowBinding(diagram, actions, highlight);
   const { screenToFlowPosition, fitView } = useReactFlow();
   const [connecting, setConnecting] = useState(false);
+  const compact = useCompactLayout();
+  const touch = useTouch();
+  const fitViewOptions = compact ? FIT_VIEW_COMPACT : FIT_VIEW_OPTIONS;
+  // スマホの画面で開いているパネル（undefined なら閉じている）
+  const [sheet, setSheet] = useState<Sheet>();
+  // 指で操作する端末で、1 本指のドラッグを範囲選択に使うか（使わなければ画面を動かす）
+  const [selectMode, setSelectMode] = useState(false);
   // 「上書き保存」の保存先（開いたファイルや、名前を付けて保存で選んだファイル）
   const [file, setFile] = useState<DiagramFile>(initialFile);
   useEffect(() => onFileChange?.(file), [file, onFileChange]);
@@ -109,13 +136,14 @@ export function Editor({
   // open は今の図・保存先を見るので、描画のたびに作り直す
   useImperativeHandle(ref, () => ({ apply: actions.apply, open: (handle) => void open(handle) }));
 
-  // ペインを分割した・閉じたときは、幅が変わるので図全体を表示し直す
-  const wasSplit = useRef(split);
+  // ペインを分割した・閉じたときや、画面の作りが変わったときは、図全体を表示し直す
+  const layout = `${split}:${compact}`;
+  const lastLayout = useRef(layout);
   useEffect(() => {
-    if (wasSplit.current === split) return;
-    wasSplit.current = split;
-    requestAnimationFrame(() => void fitView(FIT_VIEW_OPTIONS));
-  }, [split, fitView]);
+    if (lastLayout.current === layout) return;
+    lastLayout.current = layout;
+    requestAnimationFrame(() => void fitView(fitViewOptions));
+  }, [layout, fitView, fitViewOptions]);
 
   const linked = parentSymbol !== undefined;
 
@@ -155,7 +183,7 @@ export function Editor({
       setSavedDiagram(loaded);
       select([]);
       onReplaced?.();
-      requestAnimationFrame(() => void fitView(FIT_VIEW_OPTIONS));
+      requestAnimationFrame(() => void fitView(fitViewOptions));
     } catch (error) {
       showError(error);
     }
@@ -197,6 +225,35 @@ export function Editor({
     else if (block.ref) alert(`中身の図のペインからは、さらに中身を開けません。${file.name} を左のペインで開いてから開いてください`);
   };
 
+  const propertyPanel = (
+    <PropertyPanel diagram={diagram} selection={selection} actions={actions} onOpenSubsystem={onOpenSubsystem && openSubsystem} />
+  );
+  const derivationPanel = (
+    <DerivationPanel
+      diagram={diagram}
+      state={derivationState}
+      onHighlight={setHighlight}
+      analysisOpen={analysisOpen}
+      onToggleAnalysis={() => setAnalysisOpen((open) => !open)}
+    />
+  );
+  const analysisPanel = analysisOpen &&
+    derivationState.derivation?.result &&
+    derivationState.ratio &&
+    derivationState.input &&
+    derivationState.target && (
+      <AnalysisPanel
+        diagram={diagram}
+        numerator={derivationState.derivation.result.numerator}
+        denominator={derivationState.derivation.result.denominator}
+        ratio={derivationState.ratio}
+        inputLabel={derivationState.input.label}
+        outputLabel={derivationState.target.name}
+        actions={actions}
+        onClose={() => setAnalysisOpen(false)}
+      />
+    );
+
   return (
     <section className={active ? "lc-pane lc-pane--active" : "lc-pane"} onPointerDownCapture={onActivate}>
       {active &&
@@ -211,6 +268,7 @@ export function Editor({
             fileName={file.name}
             dirty={dirty}
             linked={linked}
+            compact={compact}
             onOpen={folder || linked ? undefined : () => void open()}
             onSave={save}
             onSaveAs={saveAs}
@@ -249,10 +307,12 @@ export function Editor({
             // 削除のキーは、操作対象のペインだけで受け付ける（両方のペインで選んでいる要素が消えないように）
             deleteKeyCode={active ? ["Backspace", "Delete"] : null}
             // 空いている所の左ドラッグで範囲選択（枠に一部でもかかった要素を選ぶ）。
-            // 画面の移動は、スペースキーを押しながらの左ドラッグか、中・右ボタンのドラッグで行う
-            selectionOnDrag
+            // 画面の移動は、スペースキーを押しながらの左ドラッグか、中・右ボタンのドラッグで行う。
+            // 指で操作する端末では、1 本指のドラッグで画面を動かし、範囲選択は左下のボタンで切り替える
+            // （範囲選択の間は、指のドラッグを画面の移動に取られないよう、移動を止める）
+            selectionOnDrag={!touch || selectMode}
             selectionMode={SelectionMode.Partial}
-            panOnDrag={[1, 2]}
+            panOnDrag={touch ? !selectMode : [1, 2]}
             // ダブルクリックはブロックの中身を開くのに使うので、拡大には使わない
             zoomOnDoubleClick={false}
             onNodeDoubleClick={(_, flowNode) => {
@@ -262,47 +322,54 @@ export function Editor({
             onPaneContextMenu={(event) => event.preventDefault()}
             onConnectStart={() => setConnecting(true)}
             onConnectEnd={() => setConnecting(false)}
+            // つなぐ口を押してから、つなぎたい先の口を押してもつなげる（指で操作する端末向け）
+            onClickConnectStart={() => setConnecting(true)}
+            onClickConnectEnd={() => setConnecting(false)}
             fitView
-            fitViewOptions={FIT_VIEW_OPTIONS}
+            fitViewOptions={fitViewOptions}
           >
-            <Panel position="top-right" className="lc-side">
-              <PropertyPanel
-                diagram={diagram}
-                selection={selection}
-                actions={actions}
-                onOpenSubsystem={onOpenSubsystem && openSubsystem}
-              />
-              <DerivationPanel
-                diagram={diagram}
-                state={derivationState}
-                onHighlight={setHighlight}
-                analysisOpen={analysisOpen}
-                onToggleAnalysis={() => setAnalysisOpen((open) => !open)}
-              />
-            </Panel>
-            {analysisOpen &&
-              derivationState.derivation?.result &&
-              derivationState.ratio &&
-              derivationState.input &&
-              derivationState.target && (
-                <Panel position="bottom-center">
-                  <AnalysisPanel
-                    diagram={diagram}
-                    numerator={derivationState.derivation.result.numerator}
-                    denominator={derivationState.derivation.result.denominator}
-                    ratio={derivationState.ratio}
-                    inputLabel={derivationState.input.label}
-                    outputLabel={derivationState.target.name}
-                    actions={actions}
-                    onClose={() => setAnalysisOpen(false)}
-                  />
-                </Panel>
-              )}
+            {!compact && (
+              <Panel position="top-right" className="lc-side">
+                {propertyPanel}
+                {derivationPanel}
+              </Panel>
+            )}
+            {!compact && analysisPanel && <Panel position="bottom-center">{analysisPanel}</Panel>}
             <Background gap={2 * GRID} />
-            <Controls />
+            <Controls>
+              {touch && (
+                <ControlButton
+                  className={selectMode ? "lc-control-on" : undefined}
+                  onClick={() => setSelectMode((on) => !on)}
+                  aria-pressed={selectMode}
+                  aria-label="範囲選択"
+                  title={selectMode ? "範囲選択をやめる（ドラッグで画面を動かす）" : "範囲選択（ドラッグで囲んで選ぶ）"}
+                >
+                  <IconSelect />
+                </ControlButton>
+              )}
+            </Controls>
           </ReactFlow>
         </WireEditingContext>
       </div>
+      {compact && (
+        <div className="lc-sheet">
+          {sheet && <div className="lc-sheet-body">{sheet === "properties" ? propertyPanel : derivationPanel}</div>}
+          <div className="lc-sheet-tabs" role="group" aria-label="パネル">
+            {SHEETS.map(({ sheet: key, label }) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={sheet === key}
+                onClick={() => setSheet((open) => (open === key ? undefined : key))}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {compact && analysisPanel && <div className="lc-analysis-overlay">{analysisPanel}</div>}
     </section>
   );
 }

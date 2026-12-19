@@ -17,6 +17,8 @@ import { WireEditingContext } from "./wireEditing";
 const MIN_SEGMENT = 24;
 const HANDLE_LONG = 14;
 const HANDLE_SHORT = 6;
+// 指で操作する端末では、つまみの周りのこの幅も押せるようにする（見えない当たりの枠）
+const TOUCH_PAD = 12;
 
 const snap = (v: number) => Math.round(v / GRID) * GRID;
 
@@ -72,18 +74,28 @@ function SegmentHandles({ wireId, points }: { wireId: string; points: Point[] })
         if (Math.abs(b.x - a.x) + Math.abs(b.y - a.y) < MIN_SEGMENT) return null;
         const horizontal = a.y === b.y;
         const [w, h] = horizontal ? [HANDLE_LONG, HANDLE_SHORT] : [HANDLE_SHORT, HANDLE_LONG];
+        const [cx, cy] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
         return (
-          <rect
-            key={i}
-            className={`lc-segment-handle nodrag nopan ${horizontal ? "lc-segment-handle--h" : "lc-segment-handle--v"}`}
-            data-segment={i}
-            x={(a.x + b.x) / 2 - w / 2}
-            y={(a.y + b.y) / 2 - h / 2}
-            width={w}
-            height={h}
-            rx={2}
-            onPointerDown={(event) => startDrag(event, i)}
-          />
+          <g key={i} className={horizontal ? "lc-segment-handle--h" : "lc-segment-handle--v"}>
+            <rect
+              className="lc-segment-hit nodrag nopan"
+              x={cx - w / 2 - TOUCH_PAD}
+              y={cy - h / 2 - TOUCH_PAD}
+              width={w + 2 * TOUCH_PAD}
+              height={h + 2 * TOUCH_PAD}
+              onPointerDown={(event) => startDrag(event, i)}
+            />
+            <rect
+              className="lc-segment-handle nodrag nopan"
+              data-segment={i}
+              x={cx - w / 2}
+              y={cy - h / 2}
+              width={w}
+              height={h}
+              rx={2}
+              onPointerDown={(event) => startDrag(event, i)}
+            />
+          </g>
         );
       })}
     </>

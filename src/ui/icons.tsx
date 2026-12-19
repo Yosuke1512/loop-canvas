@@ -114,6 +114,37 @@ export const IconDownload = () => (
   </Icon>
 );
 
+export const IconPlus = () => (
+  <Icon>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+);
+
+// その他の操作（メニュー）
+export const IconMore = () => (
+  <Icon>
+    <circle cx="5" cy="12" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="19" cy="12" r="1.3" fill="currentColor" stroke="none" />
+  </Icon>
+);
+
+export const IconTrash = () => (
+  <Icon>
+    <path d="M4 7h16" />
+    <path d="M9 7V4h6v3" />
+    <path d="M6 7l1 13h10l1-13" />
+  </Icon>
+);
+
+// 範囲選択（点線の枠）
+export const IconSelect = () => (
+  <Icon>
+    <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+    <path d="M11 4h2M11 20h2M4 11v2M20 11v2" />
+  </Icon>
+);
+
 // ---- ブロック線図の要素 ----
 
 export const IconInput = () => (

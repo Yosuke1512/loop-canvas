@@ -1,7 +1,7 @@
 // 選んでいる伝達関数の応答（ボード線図、ナイキスト線図、ステップ応答、ランプ応答、インパルス応答、CSV で読み込んだ入力に対する応答）。
 // 文字パラメータの値は図（Diagram.parameters）に持ち、図と一緒に保存し、元に戻す／やり直すの対象にする。
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { POINTS_PER_DECADE, bode } from "../../core/freq/bode";
 import { analyzeResponse, type ResponseAnalysis } from "../../core/freq/characteristics";
 import { complex, type Complex } from "../../core/freq/complex";
@@ -17,6 +17,7 @@ import { downloadBlob } from "../../io/download";
 import { baseName } from "../../io/file";
 import { LinePlot } from "../charts/LinePlot";
 import { NyquistPlot } from "../charts/NyquistPlot";
+import { DEFAULT_PLOT_WIDTH, MIN_PLOT_WIDTH, PlotWidthContext } from "../charts/plotWidth";
 import {
   DB_STEPS,
   DEG_STEPS,
@@ -115,7 +116,7 @@ function BodeView({
       <FrequencyRange range={range} setRange={setRange} />
       <p className="lc-analysis-readout">
         {hover === undefined
-          ? "グラフにマウスを乗せると、その周波数での値を表示します"
+          ? "グラフにマウスを乗せる（指では触れる）と、その周波数での値を表示します"
           : `ω = ${formatNumber(data.w[hover])} rad/s　ゲイン ${
               Number.isFinite(data.magnitudeDb[hover]) ? `${data.magnitudeDb[hover].toFixed(2)} dB` : "—"
             }　位相 ${Number.isFinite(data.phaseDeg[hover]) ? `${data.phaseDeg[hover].toFixed(1)}°` : "—"}`}
@@ -202,7 +203,7 @@ function NyquistView({
       <FrequencyRange range={range} setRange={setRange} />
       <p className="lc-analysis-readout">
         {hover === undefined
-          ? "グラフにマウスを乗せると、最も近い点の値を表示します"
+          ? "グラフにマウスを乗せる（指では触れる）と、最も近い点の値を表示します"
           : `ω = ${formatNumber(data.w[hover])} rad/s　${point(hover)}`}
       </p>
       <NyquistPlot data={data} extent={extent} hover={hover} onHover={setHover} />
@@ -378,7 +379,7 @@ function TimeView({
         <>
           <p className="lc-analysis-readout">
             {hover === undefined
-              ? "グラフにマウスを乗せると、その時刻での値を表示します"
+              ? "グラフにマウスを乗せる（指では触れる）と、その時刻での値を表示します"
               : `t = ${formatNumber(response.t[hover])} s　出力 ${formatValue(response.y[hover])}${
                   response.input ? `　入力 ${formatValue(response.input[hover])}` : ""
                 }`}
@@ -537,7 +538,7 @@ function CsvView({
         <>
           <p className="lc-analysis-readout">
             {hover === undefined
-              ? "グラフにマウスを乗せると、その時刻での値を表示します"
+              ? "グラフにマウスを乗せる（指では触れる）と、その時刻での値を表示します"
               : `t = ${formatNumber(signal.t[hover])} s　出力 ${formatValue(y[hover])}　入力 ${formatValue(signal.u[hover])}`}
           </p>
           <LinePlot
@@ -607,6 +608,9 @@ export function AnalysisPanel({ diagram, numerator, denominator, ratio, inputLab
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   // Esc で取り消したときは、続くフォーカスの外れで確定しない
   const cancelled = useRef<string | undefined>(undefined);
+  // グラフの幅はパネルの中身の幅に合わせる（スマホの画面ではパネルが画面の幅になる）
+  const panel = useRef<HTMLDivElement>(null);
+  const plotWidth = usePlotWidth(panel);
 
   const parameters = model?.parameters ?? [];
   const saved = (name: string) => diagram.parameters?.[name] ?? DEFAULT_PARAMETER_VALUE;
@@ -649,117 +653,136 @@ export function AnalysisPanel({ diagram, numerator, denominator, ratio, inputLab
   const current = TABS.find((t) => t.id === tab)!;
 
   return (
-    <div className="lc-panel lc-analysis">
-      <div className="lc-analysis-header">
-        <h2 className="lc-panel-title">
-          応答 <Tex tex={ratio} size={14} />
-        </h2>
-        <button type="button" className="lc-icon-button" onClick={onClose} aria-label="応答を閉じる" title="閉じる">
-          <IconClose />
-        </button>
-      </div>
-
-      <div className="lc-tabs" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={t.id === tab}
-            className="lc-tab"
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
+    <PlotWidthContext value={plotWidth}>
+      <div ref={panel} className="lc-panel lc-analysis">
+        <div className="lc-analysis-header">
+          <h2 className="lc-panel-title">
+            応答 <Tex tex={ratio} size={14} />
+          </h2>
+          <button type="button" className="lc-icon-button" onClick={onClose} aria-label="応答を閉じる" title="閉じる">
+            <IconClose />
           </button>
+        </div>
+
+        <div className="lc-tabs" role="tablist">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={t.id === tab}
+              className="lc-tab"
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {problems.map((problem, i) => (
+          <p key={i} className="lc-error">
+            ブロック <MathLabel text={problem.symbol} size={14} /> の{problem.message}
+          </p>
         ))}
-      </div>
 
-      {problems.map((problem, i) => (
-        <p key={i} className="lc-error">
-          ブロック <MathLabel text={problem.symbol} size={14} /> の{problem.message}
-        </p>
-      ))}
-
-      {model && parameters.length > 0 && (
-        <div className="lc-analysis-params">
-          {parameters.map((p) => (
-            <div key={p.name} className="lc-analysis-param">
-              <label className="lc-analysis-param-value">
-                <Tex tex={p.tex} size={15} />
-                <span>=</span>
+        {model && parameters.length > 0 && (
+          <div className="lc-analysis-params">
+            {parameters.map((p) => (
+              <div key={p.name} className="lc-analysis-param">
+                <label className="lc-analysis-param-value">
+                  <Tex tex={p.tex} size={15} />
+                  <span>=</span>
+                  <input
+                    inputMode="decimal"
+                    value={drafts[p.name] ?? String(saved(p.name))}
+                    aria-invalid={invalid.includes(p)}
+                    onChange={(event) => setDraft(p.name, event.currentTarget.value)}
+                    onBlur={() => {
+                      if (cancelled.current === p.name) {
+                        cancelled.current = undefined;
+                        return;
+                      }
+                      commit(p.name);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.currentTarget.blur();
+                      if (event.key === "Escape") {
+                        cancelled.current = p.name;
+                        setDraft(p.name, undefined);
+                        event.currentTarget.blur();
+                      }
+                    }}
+                  />
+                </label>
                 <input
-                  inputMode="decimal"
-                  value={drafts[p.name] ?? String(saved(p.name))}
-                  aria-invalid={invalid.includes(p)}
-                  onChange={(event) => setDraft(p.name, event.currentTarget.value)}
-                  onBlur={() => {
-                    if (cancelled.current === p.name) {
-                      cancelled.current = undefined;
-                      return;
-                    }
-                    commit(p.name);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") event.currentTarget.blur();
-                    if (event.key === "Escape") {
-                      cancelled.current = p.name;
-                      setDraft(p.name, undefined);
-                      event.currentTarget.blur();
-                    }
+                  type="range"
+                  min={LOG_SLIDER.min}
+                  max={LOG_SLIDER.max}
+                  step={LOG_SLIDER.step}
+                  value={toSliderPosition(values.get(p.name) ?? DEFAULT_PARAMETER_VALUE)}
+                  aria-label={`${p.name} のスライドバー`}
+                  title="0.001〜1000（対数目盛り）"
+                  onPointerDown={batchUntilPointerUp}
+                  onChange={(event) => {
+                    const value = Number(fromSliderPosition(Number(event.currentTarget.value)));
+                    setDraft(p.name, undefined);
+                    actions.apply((d) => setParameter(d, p.name, value));
                   }}
                 />
-              </label>
-              <input
-                type="range"
-                min={LOG_SLIDER.min}
-                max={LOG_SLIDER.max}
-                step={LOG_SLIDER.step}
-                value={toSliderPosition(values.get(p.name) ?? DEFAULT_PARAMETER_VALUE)}
-                aria-label={`${p.name} のスライドバー`}
-                title="0.001〜1000（対数目盛り）"
-                onPointerDown={batchUntilPointerUp}
-                onChange={(event) => {
-                  const value = Number(fromSliderPosition(Number(event.currentTarget.value)));
-                  setDraft(p.name, undefined);
-                  actions.apply((d) => setParameter(d, p.name, value));
-                }}
-              />
-            </div>
-          ))}
-          <p className="lc-hint lc-analysis-slider-hint">
-            値は図と一緒に保存されます。スライドバーは 0.001〜1000 の対数目盛り。0 や負の値は数値で入力してください
-          </p>
-        </div>
-      )}
-      {invalid.length > 0 && <p className="lc-error">パラメータには数値を入れてください</p>}
+              </div>
+            ))}
+            <p className="lc-hint lc-analysis-slider-hint">
+              値は図と一緒に保存されます。スライドバーは 0.001〜1000 の対数目盛り。0 や負の値は数値で入力してください
+            </p>
+          </div>
+        )}
+        {invalid.length > 0 && <p className="lc-error">パラメータには数値を入れてください</p>}
 
-      {model &&
-        (tab === "bode" ? (
-          <BodeView model={model} values={values} valuesKey={valuesKey} range={range} setRange={setRange} />
-        ) : tab === "nyquist" ? (
-          <NyquistView model={model} values={values} valuesKey={valuesKey} range={range} setRange={setRange} />
-        ) : tab === "csv" ? (
-          <CsvView
-            model={model}
-            values={values}
-            valuesKey={valuesKey}
-            inputLabel={inputLabel}
-            outputLabel={outputLabel}
-            loaded={csv}
-            onLoad={setCsv}
-          />
-        ) : (
-          <TimeView
-            key={tab}
-            model={model}
-            values={values}
-            valuesKey={valuesKey}
-            kind={tab}
-            title={current.label}
-            tEnd={tEnd}
-            onTEnd={setTEnd}
-          />
-        ))}
-    </div>
+        {model &&
+          (tab === "bode" ? (
+            <BodeView model={model} values={values} valuesKey={valuesKey} range={range} setRange={setRange} />
+          ) : tab === "nyquist" ? (
+            <NyquistView model={model} values={values} valuesKey={valuesKey} range={range} setRange={setRange} />
+          ) : tab === "csv" ? (
+            <CsvView
+              model={model}
+              values={values}
+              valuesKey={valuesKey}
+              inputLabel={inputLabel}
+              outputLabel={outputLabel}
+              loaded={csv}
+              onLoad={setCsv}
+            />
+          ) : (
+            <TimeView
+              key={tab}
+              model={model}
+              values={values}
+              valuesKey={valuesKey}
+              kind={tab}
+              title={current.label}
+              tEnd={tEnd}
+              onTEnd={setTEnd}
+            />
+          ))}
+      </div>
+    </PlotWidthContext>
   );
+}
+
+// 要素の中身の幅（左右の余白を除く）から、グラフの幅を決める
+function usePlotWidth(ref: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(DEFAULT_PLOT_WIDTH);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      const style = getComputedStyle(element);
+      const inner = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      setWidth(Math.max(MIN_PLOT_WIDTH, Math.min(DEFAULT_PLOT_WIDTH, Math.floor(inner))));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
 }

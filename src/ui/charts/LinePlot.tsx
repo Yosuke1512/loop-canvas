@@ -1,13 +1,12 @@
 // 折れ線グラフ。横軸は対数（ボード線図の角周波数）か線形（時間応答の時間）。
 // マウスを乗せた点の位置（hover）は、同じ横軸を持つ複数のグラフで共有する。
 
-import type { PointerEvent } from "react";
+import { useContext, type PointerEvent } from "react";
+import { PlotWidthContext } from "./plotWidth";
 import { GENERIC_STEPS, decadeExponents, formatDecade, formatNumber, niceTicks } from "./scale";
 
-export const PLOT_WIDTH = 600;
 const HEIGHT = 150;
 const MARGIN = { left: 48, right: 14, top: 10, bottom: 22 };
-const INNER_WIDTH = PLOT_WIDTH - MARGIN.left - MARGIN.right;
 const INNER_HEIGHT = HEIGHT - MARGIN.top - MARGIN.bottom;
 
 // primary: 主役の系列（応答）、muted: 比較のための系列（入力など）
@@ -28,6 +27,8 @@ type Props = {
 };
 
 export function LinePlot({ title, x, xScale, series, steps, maxSpan = Infinity, reference, hover, onHover }: Props) {
+  const width = useContext(PlotWidthContext);
+  const INNER_WIDTH = width - MARGIN.left - MARGIN.right;
   const finite = series.flatMap((s) => s.values.filter(Number.isFinite));
   const dataMax = finite.length ? Math.max(...finite) : 0;
   const dataMin = finite.length ? Math.max(Math.min(...finite), dataMax - maxSpan) : 0;
@@ -92,7 +93,7 @@ export function LinePlot({ title, x, xScale, series, steps, maxSpan = Infinity, 
             </span>
           ))}
       </figcaption>
-      <svg width={PLOT_WIDTH} height={HEIGHT} role="img" aria-label={title}>
+      <svg width={width} height={HEIGHT} role="img" aria-label={title}>
         <defs>
           <clipPath id={clipId}>
             <rect x={MARGIN.left} y={MARGIN.top} width={INNER_WIDTH} height={INNER_HEIGHT} />
@@ -144,7 +145,9 @@ export function LinePlot({ title, x, xScale, series, steps, maxSpan = Infinity, 
           width={INNER_WIDTH}
           height={INNER_HEIGHT}
           onPointerMove={onPointerMove}
-          onPointerLeave={() => onHover(undefined)}
+          // 指では、触れた点の値を出し、次に触れるまで残す（指を離すと pointerleave が来るので、それでは消さない）
+          onPointerDown={onPointerMove}
+          onPointerLeave={(event) => event.pointerType !== "touch" && onHover(undefined)}
         />
       </svg>
     </figure>

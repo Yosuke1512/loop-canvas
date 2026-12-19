@@ -1,5 +1,6 @@
-// 選択中の要素のプロパティ編集。
+// 選択中の要素のプロパティ編集と削除。
 
+import { useReactFlow } from "@xyflow/react";
 import { useRef, useState } from "react";
 import { ExprError, parseExpr } from "../../core/expr/parse";
 import { exprToTex } from "../../core/expr/tex";
@@ -22,6 +23,7 @@ import {
 } from "../../core/model/types";
 import { labelToTex } from "../../core/tex/label";
 import type { Selection } from "../flow/useFlowBinding";
+import { IconTrash } from "../icons";
 import { Tex } from "../math/Tex";
 import type { DiagramActions } from "../state/useDiagramHistory";
 
@@ -325,6 +327,9 @@ export function PropertyPanel({
   const nodes = diagram.nodes.filter((node) => selection.nodes.has(node.id));
   const wires = diagram.wires.filter((wire) => selection.wires.has(wire.id));
   const count = nodes.length + wires.length;
+  // Delete キーと同じ経路で消す（ノードにつながる信号線も消える）。キーボードのない端末用
+  const { deleteElements } = useReactFlow();
+  const remove = () => void deleteElements({ nodes: nodes.map(({ id }) => ({ id })), edges: wires.map(({ id }) => ({ id })) });
 
   return (
     <div className="lc-panel">
@@ -341,6 +346,12 @@ export function PropertyPanel({
           <h2 className="lc-panel-title">信号線</h2>
           <WireEditor key={wires[0].id} wire={wires[0]} actions={actions} />
         </>
+      )}
+      {count > 0 && (
+        <button type="button" className="lc-danger-button" onClick={remove} title="削除 (Delete)">
+          <IconTrash />
+          {count > 1 ? `${count} 個を削除` : "削除"}
+        </button>
       )}
     </div>
   );
