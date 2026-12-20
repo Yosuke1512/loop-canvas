@@ -121,13 +121,16 @@ body {
   position: relative;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 
+/* ペインはキャンバスと、その右の応答パネルを並べる。応答パネルの幅はペインの幅から決める */
 .lc-pane {
+  --lc-dock-width: clamp(360px, 45cqw, 660px);
   position: absolute;
   inset: 0;
   display: flex;
-  flex-direction: column;
+  container-type: inline-size;
 }
 
 /* React Flow はノードに visibility: visible を直接付けるので、中まで隠す */
@@ -340,6 +343,7 @@ body {
 .lc-canvas {
   position: relative;
   flex: 1;
+  min-width: 0;
   min-height: 0;
 
   /* React Flow の部品の色をトークンにそろえる */
@@ -840,10 +844,28 @@ body {
 
 /* ==== 応答パネル ==== */
 
-.lc-analysis {
-  width: auto;
-  max-height: calc(100vh - 80px);
+/* キャンバスの右に並べる。出すときは幅を 0 から伸ばし、中身は最後の幅のまま右から押し出す */
+.lc-analysis-dock {
+  flex: none;
+  width: var(--lc-dock-width);
+  overflow: hidden;
+  animation: lc-dock-in 0.25s ease-out;
+}
+
+@keyframes lc-dock-in {
+  from {
+    width: 0;
+  }
+}
+
+.lc-analysis-dock .lc-analysis {
+  width: var(--lc-dock-width);
+  height: 100%;
   overflow-y: auto;
+  border: 0;
+  border-left: 1px solid var(--lc-border-strong);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .lc-analysis-header {
@@ -1401,6 +1423,10 @@ body {
   font-size: 15px;
 }
 
+.lc-app--compact .lc-pane {
+  flex-direction: column;
+}
+
 .lc-app--compact .lc-tabbar {
   height: 40px;
 }
@@ -1498,6 +1524,13 @@ body {
   z-index: 20;
   overflow-y: auto;
   background: var(--lc-surface);
+  animation: lc-slide-in 0.25s ease-out;
+}
+
+@keyframes lc-slide-in {
+  from {
+    transform: translateX(100%);
+  }
 }
 
 .lc-analysis-overlay .lc-analysis {
@@ -1559,5 +1592,13 @@ body {
   /* iOS は 16px 未満の入力欄にフォーカスすると画面を拡大するので、16px にする */
   .lc-panel :is(select, input:not([type="checkbox"], [type="range"])) {
     font-size: 16px;
+  }
+}
+
+/* 動きを減らす設定では、応答パネルはすぐに出す（出し終わりの知らせで図を表示し直すので、動き自体はなくさない） */
+@media (prefers-reduced-motion: reduce) {
+  .lc-analysis-dock,
+  .lc-analysis-overlay {
+    animation-duration: 1ms;
   }
 }

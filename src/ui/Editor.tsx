@@ -1,6 +1,7 @@
 // 1 つの図を編集するペイン（キャンバスと各パネル）。
 // ブロックの中身の図をタブで開いているときは、表示している図（active）だけがヘッダに操作ボタンを出し、ショートカットを受け付ける。
 // 表示していない図も、図・履歴・表示範囲を保つため、隠すだけで残しておく。
+// 応答パネルは、キャンバスの右に並べて出す（右から伸びて出てくる）。
 // スマホの画面では、パネルをキャンバスの下に切り替えて出し、応答パネルはペイン全体に重ねる。
 
 import {
@@ -30,7 +31,7 @@ import { useFlowBinding, type Highlight } from "./flow/useFlowBinding";
 import { edgeTypes } from "./flow/WireEdge";
 import { WireEditingContext, type WireEditing } from "./flow/wireEditing";
 import { IconSelect } from "./icons";
-import { AnalysisPanel } from "./panels/AnalysisPanel";
+import { AnalysisPanel, AnalysisUnavailable } from "./panels/AnalysisPanel";
 import { DerivationPanel } from "./panels/DerivationPanel";
 import { PropertyPanel } from "./panels/PropertyPanel";
 import { Toolbar } from "./panels/Toolbar";
@@ -226,22 +227,35 @@ export function Editor({
       onToggleAnalysis={() => setAnalysisOpen((open) => !open)}
     />
   );
-  const analysisPanel = analysisOpen &&
-    derivationState.derivation?.result &&
-    derivationState.ratio &&
-    derivationState.input &&
-    derivationState.target && (
+  // 開いている間に図を変えて伝達関数を求められなくなっても、パネルは閉じずに知らせる（キャンバスの幅を変えないように）
+  const { derivation, ratio, input, target } = derivationState;
+  const closeAnalysis = () => setAnalysisOpen(false);
+  const analysisPanel =
+    analysisOpen &&
+    (derivation?.result && ratio && input && target ? (
       <AnalysisPanel
         diagram={diagram}
-        numerator={derivationState.derivation.result.numerator}
-        denominator={derivationState.derivation.result.denominator}
-        ratio={derivationState.ratio}
-        inputLabel={derivationState.input.label}
-        outputLabel={derivationState.target.name}
+        numerator={derivation.result.numerator}
+        denominator={derivation.result.denominator}
+        ratio={ratio}
+        inputLabel={input.label}
+        outputLabel={target.name}
         actions={actions}
-        onClose={() => setAnalysisOpen(false)}
+        onClose={closeAnalysis}
       />
-    );
+    ) : (
+      <AnalysisUnavailable onClose={closeAnalysis} />
+    ));
+
+  // 応答パネルを右に出し入れして、キャンバスの幅が変わったら、図全体を表示し直す
+  // （出すときは、伸びきってから表示し直す。onAnimationEnd を参照）
+  const docked = !compact && analysisOpen;
+  const lastDocked = useRef(docked);
+  useEffect(() => {
+    if (lastDocked.current === docked) return;
+    lastDocked.current = docked;
+    if (!docked) requestAnimationFrame(() => void fitView(fitViewOptions));
+  }, [docked, fitView, fitViewOptions]);
 
   return (
     <section className={active ? "lc-pane" : "lc-pane lc-pane--hidden"}>
@@ -308,7 +322,6 @@ export function Editor({
                 {derivationPanel}
               </Panel>
             )}
-            {!compact && analysisPanel && <Panel position="bottom-center">{analysisPanel}</Panel>}
             <Background gap={2 * GRID} />
             <Controls>
               {touch && (
@@ -326,6 +339,17 @@ export function Editor({
           </ReactFlow>
         </WireEditingContext>
       </div>
+      {docked && (
+        <aside
+          className="lc-analysis-dock"
+          aria-label="応答"
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget) void fitView(fitViewOptions);
+          }}
+        >
+          {analysisPanel}
+        </aside>
+      )}
       {compact && (
         <div className="lc-sheet">
           {sheet && <div className="lc-sheet-body">{sheet === "properties" ? propertyPanel : derivationPanel}</div>}

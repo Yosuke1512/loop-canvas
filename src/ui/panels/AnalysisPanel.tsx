@@ -770,6 +770,21 @@ export function AnalysisPanel({ diagram, numerator, denominator, ratio, inputLab
   );
 }
 
+// 応答パネルを開いたまま図を変えて、伝達関数を求められなくなったときに、パネルの代わりに出す
+export function AnalysisUnavailable({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="lc-panel lc-analysis">
+      <div className="lc-analysis-header">
+        <h2 className="lc-panel-title">応答</h2>
+        <button type="button" className="lc-icon-button" onClick={onClose} aria-label="応答を閉じる" title="閉じる">
+          <IconClose />
+        </button>
+      </div>
+      <p className="lc-hint">伝達関数を求められないため、応答を表示できません。伝達関数パネルで入力と出力を選び、図を直すと表示します</p>
+    </div>
+  );
+}
+
 // 要素の中身の幅（左右の余白を除く）から、グラフの幅を決める
 function usePlotWidth(ref: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(DEFAULT_PLOT_WIDTH);
