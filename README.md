@@ -351,3 +351,10 @@ pnpm test       # テスト（Vitest）
 pnpm typecheck  # 型チェック
 pnpm build      # 本番ビルド
 ```
+
+## 公開
+
+main に push すると、GitHub Actions（`.github/workflows/deploy.yml`）がビルドとテストをして、GitHub Pages（https://yosuke1512.github.io/loop-canvas/ ）に公開する。
+
+- 初回だけ、GitHub のリポジトリの Settings → Pages で、Source を「GitHub Actions」にする
+- 読み込むファイルを相対パスで指す（`vite.config.ts` の `base: "./"`）ので、どのパスの下に置いても動く。ほかのサービスで公開するときは、`pnpm build` でできる `dist/` をそのまま置く
