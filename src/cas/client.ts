@@ -27,8 +27,13 @@ function getWorker(): Worker {
       request?.reject(new Error(lastLine(error ?? "SymPy での計算に失敗しました")));
     }
   };
+  // Worker のスクリプト自体を読めなかったとき（ページを開いた後にサーバーが止まった、アプリが更新されてファイル名が変わったなど）は、
+  // message が空で届く。次の依頼では Worker を作り直す
   worker.onerror = (event) => {
-    for (const request of pending.values()) request.reject(new Error(event.message || "SymPy を読み込めませんでした"));
+    const message =
+      event.message ||
+      "計算用のスクリプトを読み込めませんでした。ページを開いた後にサーバーが止まったか、アプリが更新された可能性があります。ページを再読み込みしてください";
+    for (const request of pending.values()) request.reject(new Error(message));
     pending.clear();
     worker?.terminate();
     worker = undefined;
