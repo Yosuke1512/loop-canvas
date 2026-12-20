@@ -1,7 +1,7 @@
 // 画面全体。開いたときは作業フォルダを選ぶ画面を出し、選んだら
 // 上端のヘッダ、左の作業フォルダの一覧、図を編集するペインを並べる。
 // スマホの画面では、作業フォルダの一覧はヘッダのボタンで開閉する（図に重ねて出す）。
-// ブロックのダブルクリックで、そのブロックの中身を設計する子の図を新しいタブに開く。
+// ブロックのダブルクリックで、そのブロックの中身を設計する子の図を新しいタブに開く（いくつでも並べて開ける）。
 // 子の図を保存すると、その伝達関数を親の図のブロックの式に反映する。
 
 import { ReactFlowProvider } from "@xyflow/react";
@@ -21,10 +21,11 @@ import { FileTree } from "./ui/panels/FileTree";
 import { StartScreen } from "./ui/StartScreen";
 import { useCompactLayout } from "./ui/state/useMediaQuery";
 
-type Pane = "main" | "sub";
+// 左端のタブ（作業フォルダの一覧や「開く」で開いた図）。2 つ目からは子の図のタブ
+const MAIN = "main";
 
-// 2 つ目のタブに開いている子の図
-type SubPane = { key: number; blockId: string; symbol: string; file: DiagramFile; diagram: Diagram };
+// タブに開いている子の図。同じファイルは 1 つのタブでだけ開く（同じファイルを 2 か所で編集しないように）
+type SubTab = { key: string; symbol: string; file: { name: string; handle: FileSystemFileHandle }; diagram: Diagram };
 
 const showError = (error: unknown) => alert(error instanceof Error ? error.message : String(error));
 
@@ -37,11 +38,14 @@ export function App() {
 
 function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
   const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
-  const [active, setActive] = useState<Pane>("main");
+  // 表示しているタブ（MAIN か、子の図のタブの key）
+  const [active, setActive] = useState(MAIN);
   const [mainFile, setMainFile] = useState<DiagramFile>({ name: DEFAULT_FILE_NAME });
   const [mainDirty, setMainDirty] = useState(false);
-  const [sub, setSub] = useState<SubPane>();
-  const [subDirty, setSubDirty] = useState(false);
+  const [subs, setSubs] = useState<SubTab[]>([]);
+  // 未保存の変更がある子の図のタブの key
+  const [dirtySubs, setDirtySubs] = useState<ReadonlySet<string>>(new Set());
+  const nextKey = useRef(0);
   // 作業フォルダの一覧を読み込み直す合図（保存してファイルが増えたとき）
   const [treeVersion, setTreeVersion] = useState(0);
   const refreshTree = () => setTreeVersion((v) => v + 1);
@@ -50,19 +54,42 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
   // スマホの画面で、作業フォルダの一覧を開いているか
   const [filesOpen, setFilesOpen] = useState(false);
 
-  const confirmCloseSub = () =>
-    !sub || !subDirty || window.confirm(`${sub.file.name} に保存していない変更があります。保存せずに閉じますか？`);
+  const setSubDirty = (key: string, dirty: boolean) =>
+    setDirtySubs((prev) => {
+      if (prev.has(key) === dirty) return prev;
+      const next = new Set(prev);
+      if (dirty) next.add(key);
+      else next.delete(key);
+      return next;
+    });
 
-  const closeSub = () => {
-    setSub(undefined);
-    setSubDirty(false);
-    setActive("main");
+  const confirmDiscard = (names: string[]) =>
+    names.length === 0 || window.confirm(`${names.join("、")} に保存していない変更があります。保存せずに閉じますか？`);
+
+  // 左端のタブに別の図を開く前に、子の図のタブをすべて閉じてよいか確かめる
+  const confirmCloseSubs = () => confirmDiscard(subs.filter((sub) => dirtySubs.has(sub.key)).map((sub) => sub.file.name));
+
+  const closeSubs = () => {
+    setSubs([]);
+    setDirtySubs(new Set());
+    setActive(MAIN);
+  };
+
+  // 子の図のタブを 1 つ閉じる。表示していたタブなら、その左のタブを表示する
+  const closeSub = (sub: SubTab) => {
+    if (!confirmDiscard(dirtySubs.has(sub.key) ? [sub.file.name] : [])) return;
+    const index = subs.indexOf(sub);
+    setSubs(subs.filter((s) => s !== sub));
+    setSubDirty(sub.key, false);
+    if (active === sub.key) setActive(index > 0 ? subs[index - 1].key : MAIN);
   };
 
   const openSubsystem = async (block: BlockNode, mainFile: DiagramFile) => {
     try {
-      if (sub?.blockId === block.id) {
-        setActive("sub");
+      // 結び付いた図を既にタブで開いていれば、そのタブを表示するだけ
+      const tab = block.ref && subs.find((sub) => sub.file.name === block.ref);
+      if (tab) {
+        setActive(tab.key);
         return;
       }
       if (!root) {
@@ -73,7 +100,6 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
       }
       const dir = await folderOf(root, mainFile.handle);
       if (!dir) throw new Error(`${mainFile.name} は作業フォルダ ${root.name} の外にあるため、中身の図を開けません`);
-      if (!confirmCloseSub()) return;
 
       let name = block.ref;
       if (!name) {
@@ -103,35 +129,50 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
       const ref = name;
       main.current?.apply((d) => {
         const linked = updateNode(d, block.id, "block", { ref });
-        return result && "expr" in result ? applySubsystemExpr(linked, block.id, ref, result.expr) : linked;
+        return result && "expr" in result ? applySubsystemExpr(linked, ref, result.expr) : linked;
       });
-      setSub({ key: Date.now(), blockId: block.id, symbol: block.symbol, file: { name, handle: opened.handle }, diagram });
-      setSubDirty(false);
-      setActive("sub");
+      // 同じファイルを別のブロックの中身として開いていれば、そのタブを使う
+      const existing = subs.find((sub) => sub.file.name === ref);
+      if (existing) {
+        setActive(existing.key);
+      } else {
+        const key = `sub${nextKey.current++}`;
+        setSubs((list) => [...list, { key, symbol: block.symbol, file: { name: ref, handle: opened.handle }, diagram }]);
+        setActive(key);
+      }
       if (result && "error" in result) alert(`${name} の伝達関数を、ブロック ${block.symbol} の式にできません: ${result.error}`);
     } catch (error) {
       showError(error);
     }
   };
 
-  // 子の図を保存したら、その伝達関数を親の図のブロックの式にする
-  const onSubSaved = (diagram: Diagram) => {
-    if (!sub) return;
+  // 子の図を保存したら、その伝達関数を、結び付いた親の図のブロックの式にする
+  const onSubSaved = (sub: SubTab, diagram: Diagram) => {
     const result = subsystemExpr(diagram);
     if ("error" in result) {
-      alert(`${sub.file.name} は保存しましたが、ブロック ${sub.symbol} の式には反映していません: ${result.error}`);
+      alert(`${sub.file.name} は保存しましたが、結び付いたブロックの式には反映していません: ${result.error}`);
       return;
     }
-    main.current?.apply((d) => applySubsystemExpr(d, sub.blockId, sub.file.name, result.expr));
+    main.current?.apply((d) => applySubsystemExpr(d, sub.file.name, result.expr));
   };
 
-  // 一覧で選んだファイルを左端のタブに開く（既にどちらかのタブで開いていれば、そのタブを選ぶだけ）
+  // 一覧で選んだファイルを左端のタブに開く（既にどれかのタブで開いていれば、そのタブを選ぶだけ）
   const openFromTree = async (handle: FileSystemFileHandle) => {
     setFilesOpen(false);
-    if (mainFile.handle && (await mainFile.handle.isSameEntry(handle))) setActive("main");
-    else if (sub?.file.handle && (await sub.file.handle.isSameEntry(handle))) setActive("sub");
-    else main.current?.open(handle);
+    if (mainFile.handle && (await mainFile.handle.isSameEntry(handle))) {
+      setActive(MAIN);
+      return;
+    }
+    for (const sub of subs) {
+      if (await sub.file.handle.isSameEntry(handle)) {
+        setActive(sub.key);
+        return;
+      }
+    }
+    main.current?.open(handle);
   };
+
+  const activeSub = subs.find((sub) => sub.key === active);
 
   return (
     <div className={compact ? "lc-app lc-app--compact" : "lc-app"}>
@@ -158,25 +199,23 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
           <FileTree
             open={!compact || filesOpen}
             root={root}
-            selected={active === "sub" ? sub?.file.handle : mainFile.handle}
+            selected={activeSub ? activeSub.file.handle : mainFile.handle}
             version={treeVersion}
             onOpen={(handle) => void openFromTree(handle)}
           />
         )}
         <div className="lc-editor-area">
-          {sub && (
+          {subs.length > 0 && (
             <EditorTabs
               tabs={[
-                { id: "main", name: mainFile.name, dirty: mainDirty },
-                {
-                  id: "sub",
+                { id: MAIN, name: mainFile.name, dirty: mainDirty },
+                ...subs.map((sub) => ({
+                  id: sub.key,
                   name: sub.file.name,
-                  dirty: subDirty,
+                  dirty: dirtySubs.has(sub.key),
                   parentSymbol: sub.symbol,
-                  onClose: () => {
-                    if (confirmCloseSub()) closeSub();
-                  },
-                },
+                  onClose: () => closeSub(sub),
+                })),
               ]}
               selected={active}
               onSelect={setActive}
@@ -189,30 +228,30 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
                 initialDiagram={sampleDiagram}
                 initialFile={{ name: DEFAULT_FILE_NAME }}
                 folder={root}
-                active={active === "main"}
+                active={active === MAIN}
                 toolbarSlot={toolbarSlot}
                 onOpenSubsystem={(block, file) => void openSubsystem(block, file)}
-                confirmReplace={confirmCloseSub}
-                onReplaced={closeSub}
+                confirmReplace={confirmCloseSubs}
+                onReplaced={closeSubs}
                 onFileChange={setMainFile}
                 onSaved={refreshTree}
                 onDirtyChange={setMainDirty}
               />
             </ReactFlowProvider>
-            {sub && (
+            {subs.map((sub) => (
               <ReactFlowProvider key={sub.key}>
                 <Editor
                   initialDiagram={sub.diagram}
                   initialFile={sub.file}
                   folder={root}
-                  active={active === "sub"}
+                  active={active === sub.key}
                   toolbarSlot={toolbarSlot}
                   linked
-                  onSaved={onSubSaved}
-                  onDirtyChange={setSubDirty}
+                  onSaved={(diagram) => onSubSaved(sub, diagram)}
+                  onDirtyChange={(dirty) => setSubDirty(sub.key, dirty)}
                 />
               </ReactFlowProvider>
-            )}
+            ))}
           </div>
         </div>
       </div>

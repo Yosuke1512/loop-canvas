@@ -33,11 +33,13 @@ export function subsystemTemplate(block: BlockNode): Diagram {
   };
 }
 
-// 子の図の伝達関数の式を、親の図のブロックに反映する。ブロックが消されたか、別の図に結び付け直されていれば何もしない
-export function applySubsystemExpr(diagram: Diagram, blockId: string, ref: string, expr: string): Diagram {
-  const node = diagram.nodes.find((n) => n.id === blockId);
-  if (node?.kind !== "block" || node.ref !== ref) return diagram;
-  return updateNode(diagram, blockId, "block", { expr });
+// 子の図の伝達関数の式を、その図（ref）に結び付いた親の図のブロックすべてに反映する。
+// 結び付いたブロックがなければ（消されたか、結び付けを外したか）何もしない
+export function applySubsystemExpr(diagram: Diagram, ref: string, expr: string): Diagram {
+  return diagram.nodes.reduce(
+    (d, node) => (node.kind === "block" && node.ref === ref ? updateNode(d, node.id, "block", { expr }) : d),
+    diagram,
+  );
 }
 
 export type SubsystemExpr = { expr: string } | { error: string };

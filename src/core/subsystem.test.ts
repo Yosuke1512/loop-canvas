@@ -32,12 +32,19 @@ describe("subsystemTemplate", () => {
 });
 
 describe("applySubsystemExpr", () => {
-  it("同じファイルに結び付いたブロックにだけ式を入れる", () => {
+  it("同じファイルに結び付いたブロックすべてに式を入れる", () => {
+    const linked = updateNode(updateNode(sampleDiagram, "g", "block", { ref: "sub.json" }), "h", "block", { ref: "sub.json" });
+    const block = (d: Diagram, id: string) => d.nodes.find((n) => n.id === id) as BlockNode;
+    const applied = applySubsystemExpr(linked, "sub.json", "1/(s+1)");
+    expect(block(applied, "g").expr).toBe("1/(s+1)");
+    expect(block(applied, "h").expr).toBe("1/(s+1)");
+    expect(applySubsystemExpr(applied, "sub.json", "1/(s+1)")).toBe(applied);
+  });
+
+  it("ほかのファイルに結び付いたブロックや、結び付いていないブロックは変えない", () => {
     const linked = updateNode(sampleDiagram, "g", "block", { ref: "sub.json" });
-    const g = (d: Diagram) => d.nodes.find((n) => n.id === "g") as BlockNode;
-    expect(g(applySubsystemExpr(linked, "g", "sub.json", "1/(s+1)")).expr).toBe("1/(s+1)");
-    expect(applySubsystemExpr(linked, "g", "other.json", "1/(s+1)")).toBe(linked);
-    expect(applySubsystemExpr(linked, "missing", "sub.json", "1/(s+1)")).toBe(linked);
+    expect(applySubsystemExpr(linked, "other.json", "1/(s+1)")).toBe(linked);
+    expect(applySubsystemExpr(sampleDiagram, "sub.json", "1/(s+1)")).toBe(sampleDiagram);
   });
 });
 

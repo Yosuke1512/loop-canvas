@@ -1,6 +1,8 @@
 // キャンバスの上の、開いている図のタブ（ブロックの中身の図を開いたときに出す）。
 // タブを押すとその図を表示し、ヘッダの操作ボタンとショートカットもその図に対して働く。
+// 帯に収まらないタブは、帯を左右に送って出す（ホイールでも送れる。選んだタブは見えるところまで送る）。
 
+import { useEffect, useRef } from "react";
 import { labelToTex } from "../../core/tex/label";
 import { IconClose, IconFile } from "../icons";
 import { Tex } from "../math/Tex";
@@ -22,8 +24,21 @@ type Props<Id extends string> = {
 };
 
 export function EditorTabs<Id extends string>({ tabs, selected, onSelect }: Props<Id>) {
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    bar.current?.querySelector(".lc-editor-tab--selected")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selected, tabs.length]);
+
   return (
-    <div className="lc-tabbar" role="group" aria-label="開いている図">
+    <div
+      ref={bar}
+      className="lc-tabbar"
+      role="group"
+      aria-label="開いている図"
+      onWheel={(event) => {
+        if (event.deltaX === 0) event.currentTarget.scrollLeft += event.deltaY;
+      }}
+    >
       {tabs.map(({ id, name, dirty, parentSymbol, onClose }) => (
         <div key={id} className={id === selected ? "lc-editor-tab lc-editor-tab--selected" : "lc-editor-tab"}>
           <button
