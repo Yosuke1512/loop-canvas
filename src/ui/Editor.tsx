@@ -1,5 +1,6 @@
 // 1 つの図を編集するペイン（キャンバスと各パネル）。
-// ペインを左右に分割したときは、操作対象のペイン（active）だけがヘッダに操作ボタンを出し、ショートカットを受け付ける。
+// ブロックの中身の図をタブで開いているときは、表示している図（active）だけがヘッダに操作ボタンを出し、ショートカットを受け付ける。
+// 表示していない図も、図・履歴・表示範囲を保つため、隠すだけで残しておく。
 // スマホの画面では、パネルをキャンバスの下に切り替えて出し、応答パネルはペイン全体に重ねる。
 
 import {
@@ -12,13 +13,12 @@ import {
   SelectionMode,
   useReactFlow,
 } from "@xyflow/react";
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { addNode, updateWire } from "../core/model/edit";
 import { createNode } from "../core/model/factory";
 import { parseDiagram, serializeDiagram } from "../core/model/serialize";
 import type { BlockNode, Diagram, NodeKind, Point } from "../core/model/types";
-import { labelToTex } from "../core/tex/label";
 import { downloadBlob } from "../io/download";
 import { baseName, openFile, readFile, saveFile, saveFileAs, type DiagramFile } from "../io/file";
 import { svgToPng } from "../io/png";
@@ -29,8 +29,7 @@ import { nodeTypes } from "./flow/nodes";
 import { useFlowBinding, type Highlight } from "./flow/useFlowBinding";
 import { edgeTypes } from "./flow/WireEdge";
 import { WireEditingContext, type WireEditing } from "./flow/wireEditing";
-import { IconClose, IconSelect } from "./icons";
-import { Tex } from "./math/Tex";
+import { IconSelect } from "./icons";
 import { AnalysisPanel } from "./panels/AnalysisPanel";
 import { DerivationPanel } from "./panels/DerivationPanel";
 import { PropertyPanel } from "./panels/PropertyPanel";
@@ -55,25 +54,22 @@ type Props = {
   initialFile: DiagramFile;
   // 作業フォルダ。あればファイルは一覧から開くので「開く」は出さず、名前を付けて保存のダイアログはここで開く
   folder?: FileSystemDirectoryHandle;
+  // 表示しているか（タブで選んでいるか）
   active: boolean;
   // ヘッダの中の、操作ボタンを置く場所
   toolbarSlot: HTMLElement | null;
-  // ペインを分割しているか（していれば、ペインの上にファイル名の帯を出す）
-  split: boolean;
-  // 子の図のペインなら、親のブロックの記号
-  parentSymbol?: string;
-  onActivate: () => void;
-  // 親の図のペイン: ブロックの中身の図を開く
+  // ブロックの中身の図（子の図）か
+  linked?: boolean;
+  // 親の図: ブロックの中身の図を開く
   onOpenSubsystem?: (block: BlockNode, file: DiagramFile) => void;
-  // 親の図のペイン: 別のファイルを開く前の確認（false なら開かない）と、開いた後の知らせ
+  // 親の図: 別のファイルを開く前の確認（false なら開かない）と、開いた後の知らせ
   confirmReplace?: () => boolean;
   onReplaced?: () => void;
   // 開いている・保存先のファイルが変わったときの知らせ
   onFileChange?: (file: DiagramFile) => void;
-  // 子の図のペイン: 保存した図と、未保存の変更の有無の知らせ、ペインを閉じる
+  // 保存した図と、未保存の変更の有無の知らせ
   onSaved?: (diagram: Diagram) => void;
   onDirtyChange?: (dirty: boolean) => void;
-  onClose?: () => void;
 };
 
 const showError = (error: unknown) => alert(error instanceof Error ? error.message : String(error));
@@ -97,16 +93,13 @@ export function Editor({
   folder,
   active,
   toolbarSlot,
-  split,
-  parentSymbol,
-  onActivate,
+  linked = false,
   onOpenSubsystem,
   confirmReplace,
   onReplaced,
   onFileChange,
   onSaved,
   onDirtyChange,
-  onClose,
 }: Props) {
   const { diagram, canUndo, canRedo, actions } = useDiagramHistory(initialDiagram);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
@@ -132,20 +125,19 @@ export function Editor({
   useUnsavedChangesWarning(dirty);
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
   const canvasRef = useRef<HTMLDivElement>(null);
+  // 図ごとに別の id にする（同じだと、背景の点の模様を別の図のもので描いてしまう）
+  const flowId = `lc-flow${useId()}`;
   useUndoRedoShortcuts(actions.undo, actions.redo, active);
   // open は今の図・保存先を見るので、描画のたびに作り直す
   useImperativeHandle(ref, () => ({ apply: actions.apply, open: (handle) => void open(handle) }));
 
-  // ペインを分割した・閉じたときや、画面の作りが変わったときは、図全体を表示し直す
-  const layout = `${split}:${compact}`;
-  const lastLayout = useRef(layout);
+  // 画面の作りが変わったとき（スマホの画面との切り替え）は、図全体を表示し直す
+  const lastCompact = useRef(compact);
   useEffect(() => {
-    if (lastLayout.current === layout) return;
-    lastLayout.current = layout;
+    if (lastCompact.current === compact) return;
+    lastCompact.current = compact;
     requestAnimationFrame(() => void fitView(fitViewOptions));
-  }, [layout, fitView, fitViewOptions]);
-
-  const linked = parentSymbol !== undefined;
+  }, [compact, fitView, fitViewOptions]);
 
   const wireEditing = useMemo<WireEditing>(
     () => ({
@@ -222,7 +214,9 @@ export function Editor({
 
   const openSubsystem = (block: BlockNode) => {
     if (onOpenSubsystem) onOpenSubsystem(block, file);
-    else if (block.ref) alert(`中身の図のペインからは、さらに中身を開けません。${file.name} を左のペインで開いてから開いてください`);
+    else if (block.ref) {
+      alert(`中身の図のタブからは、さらに中身を開けません。このタブを閉じ、作業フォルダの一覧で ${file.name} を開き直してから開いてください`);
+    }
   };
 
   const propertyPanel = (
@@ -255,7 +249,7 @@ export function Editor({
     );
 
   return (
-    <section className={active ? "lc-pane lc-pane--active" : "lc-pane"} onPointerDownCapture={onActivate}>
+    <section className={active ? "lc-pane" : "lc-pane lc-pane--hidden"}>
       {active &&
         toolbarSlot &&
         createPortal(
@@ -276,26 +270,11 @@ export function Editor({
           />,
           toolbarSlot,
         )}
-      {split && (
-        <div className="lc-pane-bar">
-          {parentSymbol !== undefined && (
-            <span className="lc-pane-kind">
-              <Tex tex={labelToTex(parentSymbol)} size={13} /> の中身
-            </span>
-          )}
-          <span className="lc-pane-name">{file.name}</span>
-          {dirty && <span className="lc-file-dirty" role="img" aria-label="未保存の変更あり" title="保存していない変更があります" />}
-          {onClose && (
-            <button type="button" className="lc-icon-button lc-pane-close" onClick={onClose} aria-label="中身の図を閉じる" title="閉じる">
-              <IconClose />
-            </button>
-          )}
-        </div>
-      )}
       <div ref={canvasRef} className={connecting ? "lc-canvas lc-connecting" : "lc-canvas"}>
         <WireEditingContext value={wireEditing}>
           <ReactFlow
             {...flowProps}
+            id={flowId}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             nodeOrigin={[0.5, 0.5]}
@@ -304,7 +283,7 @@ export function Editor({
             snapGrid={[GRID, GRID]}
             connectionLineType={ConnectionLineType.Step}
             connectionRadius={24}
-            // 削除のキーは、操作対象のペインだけで受け付ける（両方のペインで選んでいる要素が消えないように）
+            // 削除のキーは、表示している図だけで受け付ける（隠れている図で選んでいる要素が消えないように）
             deleteKeyCode={active ? ["Backspace", "Delete"] : null}
             // 空いている所の左ドラッグで範囲選択（枠に一部でもかかった要素を選ぶ）。
             // 画面の移動は、スペースキーを押しながらの左ドラッグか、中・右ボタンのドラッグで行う。

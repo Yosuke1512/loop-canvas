@@ -6,7 +6,7 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
-// Ctrl/Cmd+Z で元に戻す、Ctrl/Cmd+Shift+Z か Ctrl/Cmd+Y でやり直す。enabled が false の間は何もしない（ペインを分割したときの、操作対象でない方）
+// Ctrl/Cmd+Z で元に戻す、Ctrl/Cmd+Shift+Z か Ctrl/Cmd+Y でやり直す。enabled が false の間は何もしない（タブで隠れている図）
 export function useUndoRedoShortcuts(undo: () => void, redo: () => void, enabled = true) {
   useEffect(() => {
     if (!enabled) return;

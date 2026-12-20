@@ -1,7 +1,7 @@
 // 画面全体。開いたときは作業フォルダを選ぶ画面を出し、選んだら
 // 上端のヘッダ、左の作業フォルダの一覧、図を編集するペインを並べる。
 // スマホの画面では、作業フォルダの一覧はヘッダのボタンで開閉する（図に重ねて出す）。
-// ブロックのダブルクリックで、そのブロックの中身を設計する子の図を右のペインに開く。
+// ブロックのダブルクリックで、そのブロックの中身を設計する子の図を新しいタブに開く。
 // 子の図を保存すると、その伝達関数を親の図のブロックの式に反映する。
 
 import { ReactFlowProvider } from "@xyflow/react";
@@ -16,13 +16,14 @@ import { folderOf, openInFolder, subsystemFileName, suggestedSubsystemName } fro
 import { ARROW_MARKERS } from "./render/svg";
 import { Editor, type EditorHandle } from "./ui/Editor";
 import { IconFolder } from "./ui/icons";
+import { EditorTabs } from "./ui/panels/EditorTabs";
 import { FileTree } from "./ui/panels/FileTree";
 import { StartScreen } from "./ui/StartScreen";
 import { useCompactLayout } from "./ui/state/useMediaQuery";
 
 type Pane = "main" | "sub";
 
-// 右のペインに開いている子の図
+// 2 つ目のタブに開いている子の図
 type SubPane = { key: number; blockId: string; symbol: string; file: DiagramFile; diagram: Diagram };
 
 const showError = (error: unknown) => alert(error instanceof Error ? error.message : String(error));
@@ -38,6 +39,7 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
   const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
   const [active, setActive] = useState<Pane>("main");
   const [mainFile, setMainFile] = useState<DiagramFile>({ name: DEFAULT_FILE_NAME });
+  const [mainDirty, setMainDirty] = useState(false);
   const [sub, setSub] = useState<SubPane>();
   const [subDirty, setSubDirty] = useState(false);
   // 作業フォルダの一覧を読み込み直す合図（保存してファイルが増えたとき）
@@ -123,10 +125,11 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
     main.current?.apply((d) => applySubsystemExpr(d, sub.blockId, sub.file.name, result.expr));
   };
 
-  // 一覧で選んだファイルを左のペインに開く（既に開いていれば、左のペインを操作対象にするだけ）
+  // 一覧で選んだファイルを左端のタブに開く（既にどちらかのタブで開いていれば、そのタブを選ぶだけ）
   const openFromTree = async (handle: FileSystemFileHandle) => {
     setFilesOpen(false);
     if (mainFile.handle && (await mainFile.handle.isSameEntry(handle))) setActive("main");
+    else if (sub?.file.handle && (await sub.file.handle.isSameEntry(handle))) setActive("sub");
     else main.current?.open(handle);
   };
 
@@ -147,7 +150,7 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
         )}
         <div className="lc-header-slot" ref={setToolbarSlot} />
       </header>
-      {/* 矢印の定義だけを置く、見えない SVG（両方のペインの信号線が参照する） */}
+      {/* 矢印の定義だけを置く、見えない SVG（どのタブの信号線も参照する） */}
       <svg className="lc-defs" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<defs>${ARROW_MARKERS}</defs>` }} />
       <div className="lc-workspace">
         {compact && filesOpen && <div className="lc-backdrop" onClick={() => setFilesOpen(false)} />}
@@ -160,42 +163,58 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
             onOpen={(handle) => void openFromTree(handle)}
           />
         )}
-        <ReactFlowProvider>
-          <Editor
-            ref={main}
-            initialDiagram={sampleDiagram}
-            initialFile={{ name: DEFAULT_FILE_NAME }}
-            folder={root}
-            active={active === "main"}
-            toolbarSlot={toolbarSlot}
-            split={sub !== undefined}
-            onActivate={() => setActive("main")}
-            onOpenSubsystem={(block, file) => void openSubsystem(block, file)}
-            confirmReplace={confirmCloseSub}
-            onReplaced={closeSub}
-            onFileChange={setMainFile}
-            onSaved={refreshTree}
-          />
-        </ReactFlowProvider>
-        {sub && (
-          <ReactFlowProvider key={sub.key}>
-            <Editor
-              initialDiagram={sub.diagram}
-              initialFile={sub.file}
-              folder={root}
-              active={active === "sub"}
-              toolbarSlot={toolbarSlot}
-              split
-              parentSymbol={sub.symbol}
-              onActivate={() => setActive("sub")}
-              onSaved={onSubSaved}
-              onDirtyChange={setSubDirty}
-              onClose={() => {
-                if (confirmCloseSub()) closeSub();
-              }}
+        <div className="lc-editor-area">
+          {sub && (
+            <EditorTabs
+              tabs={[
+                { id: "main", name: mainFile.name, dirty: mainDirty },
+                {
+                  id: "sub",
+                  name: sub.file.name,
+                  dirty: subDirty,
+                  parentSymbol: sub.symbol,
+                  onClose: () => {
+                    if (confirmCloseSub()) closeSub();
+                  },
+                },
+              ]}
+              selected={active}
+              onSelect={setActive}
             />
-          </ReactFlowProvider>
-        )}
+          )}
+          <div className="lc-panes">
+            <ReactFlowProvider>
+              <Editor
+                ref={main}
+                initialDiagram={sampleDiagram}
+                initialFile={{ name: DEFAULT_FILE_NAME }}
+                folder={root}
+                active={active === "main"}
+                toolbarSlot={toolbarSlot}
+                onOpenSubsystem={(block, file) => void openSubsystem(block, file)}
+                confirmReplace={confirmCloseSub}
+                onReplaced={closeSub}
+                onFileChange={setMainFile}
+                onSaved={refreshTree}
+                onDirtyChange={setMainDirty}
+              />
+            </ReactFlowProvider>
+            {sub && (
+              <ReactFlowProvider key={sub.key}>
+                <Editor
+                  initialDiagram={sub.diagram}
+                  initialFile={sub.file}
+                  folder={root}
+                  active={active === "sub"}
+                  toolbarSlot={toolbarSlot}
+                  linked
+                  onSaved={onSubSaved}
+                  onDirtyChange={setSubDirty}
+                />
+              </ReactFlowProvider>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

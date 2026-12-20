@@ -29,7 +29,7 @@ const PALETTE: { kind: NodeKind; label: string; icon: ComponentType }[] = [
   { kind: "branch", label: "引き出し点", icon: IconBranch },
 ];
 
-const LINKED_HINT = "中身の図のペインでは使えません（左のペインで操作してください）";
+const LINKED_HINT = "中身の図のタブでは使えません（タブを閉じ、作業フォルダの一覧で開き直すと使えます）";
 
 type Props = {
   canUndo: boolean;
@@ -38,7 +38,7 @@ type Props = {
   fileName: string;
   // 保存していない変更があるか
   dirty: boolean;
-  // 子の図のペインでは、名前を付けて保存を使えない（親の図との結び付きを保つため）
+  // 子の図（ブロックの中身の図）では、名前を付けて保存を使えない（親の図との結び付きを保つため）
   linked?: boolean;
   // スマホの画面
   compact?: boolean;

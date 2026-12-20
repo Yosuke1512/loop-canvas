@@ -3,7 +3,7 @@ import { isEditableTarget } from "./useUndoRedoShortcuts";
 
 // Ctrl/Cmd+S で上書き保存、Ctrl/Cmd+Shift+S で名前を付けて保存（ブラウザの「ページを保存」の代わりに）。
 // 入力欄で編集中なら、フォーカスを外して入力を確定させ、図に反映されてから保存する。
-// enabled が false の間は何もしない（ペインを分割したときの、操作対象でない方）
+// enabled が false の間は何もしない（タブで隠れている図）
 export function useSaveShortcuts(save: () => void, saveAs: () => void, enabled = true) {
   const latest = useRef({ save, saveAs });
   useEffect(() => {
