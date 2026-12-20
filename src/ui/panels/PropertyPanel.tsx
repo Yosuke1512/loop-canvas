@@ -321,7 +321,7 @@ export function PropertyPanel({
   diagram: Diagram;
   selection: Selection;
   actions: DiagramActions;
-  // ブロックの中身の図を開く（子の図では undefined）
+  // ブロックの中身の図を開く（開けないときは undefined）
   onOpenSubsystem?: (block: BlockNode) => void;
 }) {
   const nodes = diagram.nodes.filter((node) => selection.nodes.has(node.id));

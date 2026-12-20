@@ -60,7 +60,7 @@ type Props = {
   toolbarSlot: HTMLElement | null;
   // ブロックの中身の図（子の図）か
   linked?: boolean;
-  // 親の図: ブロックの中身の図を開く
+  // ブロックの中身の図を開く（file はこの図の保存先）
   onOpenSubsystem?: (block: BlockNode, file: DiagramFile) => void;
   // 親の図: 別のファイルを開く前の確認（false なら開かない）と、開いた後の知らせ
   confirmReplace?: () => boolean;
@@ -212,12 +212,7 @@ export function Editor({
     }
   };
 
-  const openSubsystem = (block: BlockNode) => {
-    if (onOpenSubsystem) onOpenSubsystem(block, file);
-    else if (block.ref) {
-      alert(`中身の図のタブからは、さらに中身を開けません。このタブを閉じ、作業フォルダの一覧で ${file.name} を開き直してから開いてください`);
-    }
-  };
+  const openSubsystem = (block: BlockNode) => onOpenSubsystem?.(block, file);
 
   const propertyPanel = (
     <PropertyPanel diagram={diagram} selection={selection} actions={actions} onOpenSubsystem={onOpenSubsystem && openSubsystem} />

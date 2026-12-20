@@ -2,7 +2,8 @@
 // 上端のヘッダ、左の作業フォルダの一覧、図を編集するペインを並べる。
 // スマホの画面では、作業フォルダの一覧はヘッダのボタンで開閉する（図に重ねて出す）。
 // ブロックのダブルクリックで、そのブロックの中身を設計する子の図を新しいタブに開く（いくつでも並べて開ける）。
-// 子の図を保存すると、その伝達関数を親の図のブロックの式に反映する。
+// 子の図のブロックの中身も、同じように開ける（入れ子）。
+// 子の図を保存すると、その伝達関数を、開いている図のうち、その図に結び付いたブロックの式に反映する。
 
 import { ReactFlowProvider } from "@xyflow/react";
 import { useRef, useState } from "react";
@@ -24,8 +25,9 @@ import { useCompactLayout } from "./ui/state/useMediaQuery";
 // 左端のタブ（作業フォルダの一覧や「開く」で開いた図）。2 つ目からは子の図のタブ
 const MAIN = "main";
 
-// タブに開いている子の図。同じファイルは 1 つのタブでだけ開く（同じファイルを 2 か所で編集しないように）
-type SubTab = { key: string; symbol: string; file: { name: string; handle: FileSystemFileHandle }; diagram: Diagram };
+// タブに開いている子の図。同じファイルは 1 つのタブでだけ開く（同じファイルを 2 か所で編集しないように）。
+// parent は、この図を中身として開いた図のタブ
+type SubTab = { key: string; parent: string; symbol: string; file: { name: string; handle: FileSystemFileHandle }; diagram: Diagram };
 
 const showError = (error: unknown) => alert(error instanceof Error ? error.message : String(error));
 
@@ -49,7 +51,12 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
   // 作業フォルダの一覧を読み込み直す合図（保存してファイルが増えたとき）
   const [treeVersion, setTreeVersion] = useState(0);
   const refreshTree = () => setTreeVersion((v) => v + 1);
-  const main = useRef<EditorHandle>(null);
+  // 開いているタブの図を編集するための窓口（タブの key ごと）
+  const editors = useRef(new Map<string, EditorHandle>());
+  const editorRef = (key: string) => (handle: EditorHandle | null) => {
+    if (handle) editors.current.set(key, handle);
+    else editors.current.delete(key);
+  };
   const compact = useCompactLayout();
   // スマホの画面で、作業フォルダの一覧を開いているか
   const [filesOpen, setFilesOpen] = useState(false);
@@ -84,7 +91,22 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
     if (active === sub.key) setActive(index > 0 ? subs[index - 1].key : MAIN);
   };
 
-  const openSubsystem = async (block: BlockNode, mainFile: DiagramFile) => {
+  // key のタブの図と、それを中身として開いた図をたどったファイル名（左端のタブの図まで）。
+  // これらを中身にすると、中身が自分自身を含むことになる
+  const lineage = (key: string) => {
+    const names = [mainFile.name];
+    let current: string | undefined = key;
+    while (current !== MAIN) {
+      const sub = subs.find((s) => s.key === current);
+      if (!sub) break;
+      names.push(sub.file.name);
+      current = sub.parent;
+    }
+    return names;
+  };
+
+  // opener のタブの図の、ブロックの中身の図を開く
+  const openSubsystem = async (block: BlockNode, file: DiagramFile, opener: string) => {
     try {
       // 結び付いた図を既にタブで開いていれば、そのタブを表示するだけ
       const tab = block.ref && subs.find((sub) => sub.file.name === block.ref);
@@ -95,22 +117,25 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
       if (!root) {
         throw new Error("ブロックの中身を別の図で設計する機能は、Chrome や Edge などでフォルダを開いたときだけ使えます");
       }
-      if (!mainFile.handle) {
+      if (!file.handle) {
         throw new Error("先にこの図を「名前を付けて保存」してください（中身の図は、この図と同じフォルダに保存します）");
       }
-      const dir = await folderOf(root, mainFile.handle);
-      if (!dir) throw new Error(`${mainFile.name} は作業フォルダ ${root.name} の外にあるため、中身の図を開けません`);
+      const dir = await folderOf(root, file.handle);
+      if (!dir) throw new Error(`${file.name} は作業フォルダ ${root.name} の外にあるため、中身の図を開けません`);
 
       let name = block.ref;
       if (!name) {
         const text = window.prompt(
-          `ブロック ${block.symbol} の中身を設計する図のファイル名\n（${mainFile.name} と同じフォルダに作ります。同じ名前のファイルがあれば、それを開きます）`,
+          `ブロック ${block.symbol} の中身を設計する図のファイル名\n（${file.name} と同じフォルダに作ります。同じ名前のファイルがあれば、それを開きます）`,
           suggestedSubsystemName(block.symbol),
         );
         if (text === null) return;
         name = subsystemFileName(text);
         if (!name) throw new Error("ファイル名には / や \\ を使わず、. で始めないでください（同じフォルダのファイルだけを扱います）");
-        if (name === mainFile.name) throw new Error("この図自身は中身に使えません");
+      }
+      if (name === file.name) throw new Error("この図自身は中身に使えません");
+      if (lineage(opener).includes(name)) {
+        throw new Error(`${name} はこの図を中身に含む図なので、この図の中身には使えません（中身が自分自身を含むことになります）`);
       }
 
       const opened = await openInFolder(dir, name);
@@ -127,7 +152,7 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
       // ブロックを子の図に結び付け、既にあった子の図なら、その伝達関数を式に反映する
       const result = opened.created ? undefined : subsystemExpr(diagram);
       const ref = name;
-      main.current?.apply((d) => {
+      editors.current.get(opener)?.apply((d) => {
         const linked = updateNode(d, block.id, "block", { ref });
         return result && "expr" in result ? applySubsystemExpr(linked, ref, result.expr) : linked;
       });
@@ -137,7 +162,7 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
         setActive(existing.key);
       } else {
         const key = `sub${nextKey.current++}`;
-        setSubs((list) => [...list, { key, symbol: block.symbol, file: { name: ref, handle: opened.handle }, diagram }]);
+        setSubs((list) => [...list, { key, parent: opener, symbol: block.symbol, file: { name: ref, handle: opened.handle }, diagram }]);
         setActive(key);
       }
       if (result && "error" in result) alert(`${name} の伝達関数を、ブロック ${block.symbol} の式にできません: ${result.error}`);
@@ -146,14 +171,17 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
     }
   };
 
-  // 子の図を保存したら、その伝達関数を、結び付いた親の図のブロックの式にする
+  // 子の図を保存したら、その伝達関数を、開いている図のうち、その図に結び付いたブロックの式にする
+  // （反映した図は未保存になる。保存すると、さらにその親の図に反映する）
   const onSubSaved = (sub: SubTab, diagram: Diagram) => {
     const result = subsystemExpr(diagram);
     if ("error" in result) {
       alert(`${sub.file.name} は保存しましたが、結び付いたブロックの式には反映していません: ${result.error}`);
       return;
     }
-    main.current?.apply((d) => applySubsystemExpr(d, sub.file.name, result.expr));
+    for (const [key, editor] of editors.current) {
+      if (key !== sub.key) editor.apply((d) => applySubsystemExpr(d, sub.file.name, result.expr));
+    }
   };
 
   // 一覧で選んだファイルを左端のタブに開く（既にどれかのタブで開いていれば、そのタブを選ぶだけ）
@@ -169,7 +197,7 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
         return;
       }
     }
-    main.current?.open(handle);
+    editors.current.get(MAIN)?.open(handle);
   };
 
   const activeSub = subs.find((sub) => sub.key === active);
@@ -224,13 +252,13 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
           <div className="lc-panes">
             <ReactFlowProvider>
               <Editor
-                ref={main}
+                ref={editorRef(MAIN)}
                 initialDiagram={sampleDiagram}
                 initialFile={{ name: DEFAULT_FILE_NAME }}
                 folder={root}
                 active={active === MAIN}
                 toolbarSlot={toolbarSlot}
-                onOpenSubsystem={(block, file) => void openSubsystem(block, file)}
+                onOpenSubsystem={(block, file) => void openSubsystem(block, file, MAIN)}
                 confirmReplace={confirmCloseSubs}
                 onReplaced={closeSubs}
                 onFileChange={setMainFile}
@@ -241,12 +269,14 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
             {subs.map((sub) => (
               <ReactFlowProvider key={sub.key}>
                 <Editor
+                  ref={editorRef(sub.key)}
                   initialDiagram={sub.diagram}
                   initialFile={sub.file}
                   folder={root}
                   active={active === sub.key}
                   toolbarSlot={toolbarSlot}
                   linked
+                  onOpenSubsystem={(block, file) => void openSubsystem(block, file, sub.key)}
                   onSaved={(diagram) => onSubSaved(sub, diagram)}
                   onDirtyChange={(dirty) => setSubDirty(sub.key, dirty)}
                 />
