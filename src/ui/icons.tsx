@@ -42,6 +42,22 @@ export const IconFilePlus = () => (
   </Icon>
 );
 
+// 新しいフォルダ
+export const IconFolderPlus = () => (
+  <Icon>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    <path d="M12 10v6M9 13h6" />
+  </Icon>
+);
+
+// 名前の変更（鉛筆）
+export const IconRename = () => (
+  <Icon>
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="m13.5 6.5 4 4" />
+  </Icon>
+);
+
 // コピー（重ねた 2 枚）
 export const IconCopy = () => (
   <Icon>

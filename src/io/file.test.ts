@@ -29,6 +29,7 @@ describe("fileNameInFolder", () => {
     expect(fileNameInFolder("..\\sub")).toBeUndefined();
     expect(fileNameInFolder(".hidden")).toBeUndefined();
     expect(fileNameInFolder("  ")).toBeUndefined();
+    expect(fileNameInFolder("dir/")).toBeUndefined();
     expect(suggestedSubsystemName("G_{1}")).toBe("G_1.json");
     expect(suggestedSubsystemName("\\omega")).toBe("omega.json");
     expect(suggestedSubsystemName("{}")).toBe("subsystem.json");
@@ -92,6 +93,17 @@ describe("folderOf", () => {
     expect(await folderOf(root, file(["main.json"]))).toBe(root);
     expect((await folderOf(root, file(["models", "motor", "m.json"])))?.name).toBe("motor");
     expect(await folderOf(root, file(null))).toBeUndefined();
+  });
+});
+
+describe("folderNameInFolder", () => {
+  it("フォルダの名前を受け付ける（.json は付けない）", async () => {
+    const { folderNameInFolder } = await import("./folder");
+    expect(folderNameInFolder(" models ")).toBe("models");
+    expect(folderNameInFolder("a/b")).toBeUndefined();
+    expect(folderNameInFolder("a\\b")).toBeUndefined();
+    expect(folderNameInFolder(".git")).toBeUndefined();
+    expect(folderNameInFolder("  ")).toBeUndefined();
   });
 });
 

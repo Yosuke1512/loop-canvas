@@ -1,5 +1,5 @@
 // 画面左のサイドバー: 作業フォルダの中のフォルダと図のファイル（.json）の一覧。ファイルを押すと左端のタブに開く。
-// 行の右端の「…」から、フォルダには新しい図を作る・貼り付ける、ファイルにはコピー・切り取り・削除をする
+// 行の右端の「…」から、フォルダには新しい図・新しいフォルダを作る・貼り付ける、ファイルにはコピー・切り取り・名前の変更・削除をする
 // （作業フォルダのすぐ下への操作は、一覧の上の「…」から）。コピーしたファイルは貼り付けると複製し、切り取ったファイルは移動する。
 // フォルダの中身は、そのフォルダを開いたときと、一覧を読み込み直すとき（version が変わったとき）に読む。
 
@@ -9,13 +9,28 @@ import { DEFAULT_FILE_NAME } from "../../io/file";
 import {
   copyFileTo,
   createFileIn,
+  createFolderIn,
   fileNameInFolder,
+  folderNameInFolder,
   freeNameIn,
   listFolder,
   moveFileTo,
   type FolderEntry,
 } from "../../io/folder";
-import { IconChevron, IconCopy, IconCut, IconFile, IconFilePlus, IconFolder, IconMore, IconPaste, IconRefresh, IconTrash } from "../icons";
+import {
+  IconChevron,
+  IconCopy,
+  IconCut,
+  IconFile,
+  IconFilePlus,
+  IconFolder,
+  IconFolderPlus,
+  IconMore,
+  IconPaste,
+  IconRefresh,
+  IconRename,
+  IconTrash,
+} from "../icons";
 import { Menu, type MenuItem } from "./Menu";
 
 type Props = {
@@ -39,8 +54,10 @@ type Clip = { mode: "copy" | "cut"; file: FileSystemFileHandle; dir: FileSystemD
 
 type Operations = {
   create: (dir: FileSystemDirectoryHandle) => Promise<void>;
+  createFolder: (dir: FileSystemDirectoryHandle) => Promise<void>;
   paste: (dir: FileSystemDirectoryHandle) => Promise<void>;
   clip: (clip: Clip) => void;
+  rename: (file: FileSystemFileHandle, dir: FileSystemDirectoryHandle) => Promise<void>;
   remove: (file: FileSystemFileHandle, dir: FileSystemDirectoryHandle) => Promise<void>;
 };
 
@@ -89,6 +106,14 @@ export function FileTree({ open, root, selected, version, onOpen, isOpen }: Prop
         if (!name) throw new Error("ファイル名には / や \\ を使わず、. で始めないでください");
         onOpen(await createFileIn(dir, name, EMPTY_DIAGRAM));
       }),
+    createFolder: (dir) =>
+      attempt(async () => {
+        const text = window.prompt(`新しいフォルダの名前（${dir.name} に作ります）`);
+        if (text === null) return;
+        const name = folderNameInFolder(text);
+        if (!name) throw new Error("フォルダの名前には / や \\ を使わず、. で始めないでください");
+        await createFolderIn(dir, name);
+      }),
     paste: (dir) =>
       attempt(async () => {
         if (!clip) return;
@@ -103,6 +128,19 @@ export function FileTree({ open, root, selected, version, onOpen, isOpen }: Prop
         setClip(undefined);
       }),
     clip: setClip,
+    rename: (file, dir) =>
+      attempt(async () => {
+        if (await isOpen(file)) {
+          throw new Error(`${file.name} はタブで開いているため、名前を変えられません。別の図を開くか、タブを閉じてから変えてください`);
+        }
+        const text = window.prompt(`${file.name} の新しい名前`, file.name);
+        if (text === null) return;
+        const name = fileNameInFolder(text);
+        if (!name) throw new Error("ファイル名には / や \\ を使わず、. で始めないでください");
+        const cut = clip && (await clip.file.isSameEntry(file));
+        await moveFileTo(file, dir, dir, name);
+        if (cut) setClip(undefined);
+      }),
     remove: (file, dir) =>
       attempt(async () => {
         if (await isOpen(file)) {
@@ -144,6 +182,7 @@ export function FileTree({ open, root, selected, version, onOpen, isOpen }: Prop
 function folderItems(dir: FileSystemDirectoryHandle, { clip, operations }: Shared, done?: () => void): MenuItem[] {
   return [
     { label: "新しい図", icon: IconFilePlus, onSelect: () => void operations.create(dir).then(done) },
+    { label: "新しいフォルダ", icon: IconFolderPlus, onSelect: () => void operations.createFolder(dir).then(done) },
     {
       label: clip ? `${clip.file.name} を貼り付け` : "貼り付け",
       icon: IconPaste,
@@ -162,6 +201,7 @@ function fileItems(file: FileSystemFileHandle, dir: FileSystemDirectoryHandle, p
   return [
     { label: "コピー", icon: IconCopy, title: "貼り付けたフォルダに複製します", onSelect: () => operations.clip({ mode: "copy", file, dir, path }) },
     { label: "切り取り", icon: IconCut, title: "貼り付けたフォルダに移動します", onSelect: () => operations.clip({ mode: "cut", file, dir, path }) },
+    { label: "名前を変更", icon: IconRename, onSelect: () => void operations.rename(file, dir) },
     { label: "削除", icon: IconTrash, onSelect: () => void operations.remove(file, dir) },
   ];
 }

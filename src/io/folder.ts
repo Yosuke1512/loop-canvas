@@ -1,5 +1,5 @@
 // 作業フォルダ（アプリを開いたときに選ぶフォルダ）の中のファイルを扱う。
-// 左のファイルの一覧（ファイルを開く・作る・コピーする・移動する・削除する）と、
+// 左のファイルの一覧（ファイルを開く・作る・コピーする・移動する・名前を変える・削除する、フォルダを作る）と、
 // ブロックの中身を設計した子の図のファイル（親の図と同じフォルダにある）を開くのに使う。
 // フォルダを選ぶときに読み書きの許可をもらうので、中のファイルは確認なしに読み書きできる。
 
@@ -55,11 +55,17 @@ export async function folderOf(root: FileSystemDirectoryHandle, file: FileSystem
   return dir;
 }
 
-// フォルダの中の図のファイル名として使える形にする（そのフォルダのファイルだけを扱う）。使えなければ undefined
-export function fileNameInFolder(text: string): string | undefined {
-  const name = withJsonExtension(text);
+// フォルダの中のフォルダの名前として使える形にする（/ や \ を含まず、. で始まらない）。使えなければ undefined
+export function folderNameInFolder(text: string): string | undefined {
+  const name = text.trim();
   if (!name || /[\\/]/.test(name) || name.startsWith(".")) return undefined;
   return name;
+}
+
+// フォルダの中の図のファイル名として使える形にする（.json を付ける。そのフォルダのファイルだけを扱う）。使えなければ undefined
+export function fileNameInFolder(text: string): string | undefined {
+  const name = withJsonExtension(text);
+  return name && folderNameInFolder(name);
 }
 
 // ブロックの記号から、子の図のファイル名の候補を作る（例: G_{1} → G_1.json）
@@ -118,17 +124,27 @@ export async function copyFileTo(file: FileSystemFileHandle, dir: FileSystemDire
   return createFileIn(dir, await freeNameIn(dir, file.name), await file.getFile());
 }
 
-// from にあるファイルを to に移す（to にコピーしてから from から消す）。to に同じ名前があれば移さない
+// from にあるファイルを、to に name という名前で移す（移す先に書いてから元を消す。名前を変えるときは from と to が同じ）。
+// 移す先に同じ名前のファイルかフォルダがあれば移さない。同じフォルダに同じ名前で移すなら何もしない
 export async function moveFileTo(
   file: FileSystemFileHandle,
   from: FileSystemDirectoryHandle,
   to: FileSystemDirectoryHandle,
+  name = file.name,
 ): Promise<FileSystemFileHandle> {
-  if (await from.isSameEntry(to)) return file;
-  if ((await namesIn(to)).has(file.name.toLowerCase())) {
-    throw new Error(`${to.name} には既に ${file.name} があるため、移動できません`);
+  const sameFolder = await from.isSameEntry(to);
+  if (sameFolder && name === file.name) return file;
+  // 大文字と小文字を区別しないフォルダでは、新しい名前で書いたファイルが元のファイルそのものになり、元を消すと失われる
+  if (sameFolder && name.toLowerCase() === file.name.toLowerCase()) {
+    throw new Error("大文字と小文字だけが違う名前には変えられません");
   }
-  const moved = await createFileIn(to, file.name, await file.getFile());
+  const moved = await createFileIn(to, name, await file.getFile());
   await from.removeEntry(file.name);
   return moved;
+}
+
+// フォルダに新しいフォルダを作る。同じ名前のファイルかフォルダがあれば作らない
+export async function createFolderIn(dir: FileSystemDirectoryHandle, name: string): Promise<FileSystemDirectoryHandle> {
+  if ((await namesIn(dir)).has(name.toLowerCase())) throw new Error(`${dir.name} には既に ${name} があります`);
+  return dir.getDirectoryHandle(name, { create: true });
 }
