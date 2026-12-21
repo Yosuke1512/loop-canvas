@@ -16,7 +16,8 @@ import {
 } from "@xyflow/react";
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
-import { addNode, updateWire } from "../core/model/edit";
+import { copyFragment, pasteFragment, pasteOffset } from "../core/model/clipboard";
+import { addNode, removeElements, updateWire } from "../core/model/edit";
 import { createNode } from "../core/model/factory";
 import { parseDiagram, serializeDiagram } from "../core/model/serialize";
 import type { BlockNode, Diagram, NodeKind, Point } from "../core/model/types";
@@ -36,6 +37,7 @@ import { DerivationPanel } from "./panels/DerivationPanel";
 import { PropertyPanel } from "./panels/PropertyPanel";
 import { Toolbar } from "./panels/Toolbar";
 import { useDerivation } from "./state/useDerivation";
+import { useClipboardShortcuts } from "./state/useClipboardShortcuts";
 import { useDiagramHistory } from "./state/useDiagramHistory";
 import { useCompactLayout, useTouch } from "./state/useMediaQuery";
 import { useSaveShortcuts } from "./state/useSaveShortcuts";
@@ -162,6 +164,29 @@ export function Editor({
     actions.apply((d) => addNode(d, node));
     select([node.id]);
   };
+
+  // 切り取りは、コピーしたノード（とつながる信号線）を消す。貼り付けた要素を選んだ状態にする
+  useClipboardShortcuts(
+    {
+      copy: () => copyFragment(diagram, selection.nodes),
+      remove: (fragment) => {
+        actions.apply((d) => removeElements(d, fragment.nodes.map((node) => node.id), []));
+        select([]);
+      },
+      paste: (fragment) => {
+        const rect = canvasRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        const view = {
+          min: screenToFlowPosition({ x: rect.left, y: rect.top }),
+          max: screenToFlowPosition({ x: rect.right, y: rect.bottom }),
+        };
+        const pasted = pasteFragment(diagram, fragment, pasteOffset(diagram, fragment, view, GRID));
+        actions.apply(() => pasted.diagram);
+        select(pasted.nodeIds);
+      },
+    },
+    active,
+  );
 
   // source がなければ、開くダイアログで選んでもらう
   const open = async (source?: FileSystemFileHandle) => {
