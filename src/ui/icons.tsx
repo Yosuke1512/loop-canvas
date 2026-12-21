@@ -33,6 +33,40 @@ export const IconFile = () => (
   </Icon>
 );
 
+// 新しいファイル
+export const IconFilePlus = () => (
+  <Icon>
+    <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+    <path d="M14 3v6h6" />
+    <path d="M12 12v6M9 15h6" />
+  </Icon>
+);
+
+// コピー（重ねた 2 枚）
+export const IconCopy = () => (
+  <Icon>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+  </Icon>
+);
+
+// 切り取り（はさみ）
+export const IconCut = () => (
+  <Icon>
+    <circle cx="6" cy="18" r="3" />
+    <circle cx="18" cy="18" r="3" />
+    <path d="M8.1 15.9 18 4M15.9 15.9 6 4" />
+  </Icon>
+);
+
+// 貼り付け（クリップボード）
+export const IconPaste = () => (
+  <Icon>
+    <path d="M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2" />
+    <rect x="9" y="2.5" width="6" height="3.5" rx="1" />
+  </Icon>
+);
+
 // フォルダの開閉の印（開いたら 90° 回して下向きにする）
 export const IconChevron = () => (
   <Icon>

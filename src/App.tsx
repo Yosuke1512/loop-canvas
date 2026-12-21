@@ -13,7 +13,7 @@ import { parseDiagram, serializeDiagram } from "./core/model/serialize";
 import type { BlockNode, Diagram } from "./core/model/types";
 import { applySubsystemExpr, subsystemExpr, subsystemTemplate } from "./core/subsystem";
 import { DEFAULT_FILE_NAME, saveFile, type DiagramFile } from "./io/file";
-import { folderOf, openInFolder, subsystemFileName, suggestedSubsystemName } from "./io/folder";
+import { fileNameInFolder, folderOf, openInFolder, suggestedSubsystemName } from "./io/folder";
 import { ARROW_MARKERS } from "./render/svg";
 import { Editor, type EditorHandle } from "./ui/Editor";
 import { IconFolder } from "./ui/icons";
@@ -130,7 +130,7 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
           suggestedSubsystemName(block.symbol),
         );
         if (text === null) return;
-        name = subsystemFileName(text);
+        name = fileNameInFolder(text);
         if (!name) throw new Error("ファイル名には / や \\ を使わず、. で始めないでください（同じフォルダのファイルだけを扱います）");
       }
       if (name === file.name) throw new Error("この図自身は中身に使えません");
@@ -184,20 +184,21 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
     }
   };
 
+  // handle のファイルを開いているタブの key（どのタブでも開いていなければ undefined）
+  const tabOf = async (handle: FileSystemFileHandle) => {
+    if (mainFile.handle && (await mainFile.handle.isSameEntry(handle))) return MAIN;
+    for (const sub of subs) {
+      if (await sub.file.handle.isSameEntry(handle)) return sub.key;
+    }
+    return undefined;
+  };
+
   // 一覧で選んだファイルを左端のタブに開く（既にどれかのタブで開いていれば、そのタブを選ぶだけ）
   const openFromTree = async (handle: FileSystemFileHandle) => {
     setFilesOpen(false);
-    if (mainFile.handle && (await mainFile.handle.isSameEntry(handle))) {
-      setActive(MAIN);
-      return;
-    }
-    for (const sub of subs) {
-      if (await sub.file.handle.isSameEntry(handle)) {
-        setActive(sub.key);
-        return;
-      }
-    }
-    editors.current.get(MAIN)?.open(handle);
+    const key = await tabOf(handle);
+    if (key) setActive(key);
+    else editors.current.get(MAIN)?.open(handle);
   };
 
   const activeSub = subs.find((sub) => sub.key === active);
@@ -230,6 +231,7 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
             selected={activeSub ? activeSub.file.handle : mainFile.handle}
             version={treeVersion}
             onOpen={(handle) => void openFromTree(handle)}
+            isOpen={async (handle) => (await tabOf(handle)) !== undefined}
           />
         )}
         <div className="lc-editor-area">

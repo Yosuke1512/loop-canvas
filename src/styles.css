@@ -199,13 +199,18 @@ body {
   list-style: none;
 }
 
+/* 一覧の 1 行。右端の「…」で操作の一覧を出す（マウスを乗せたときと、フォーカスしたときに出す） */
+.lc-tree-row {
+  position: relative;
+}
+
 .lc-tree-item {
   display: flex;
   align-items: center;
   gap: 4px;
   width: 100%;
   height: 26px;
-  padding-right: 8px;
+  padding-right: 32px;
   border: 0;
   background: none;
   color: var(--lc-text);
@@ -215,7 +220,7 @@ body {
   cursor: pointer;
 }
 
-.lc-tree-item:hover {
+.lc-tree-row:hover > .lc-tree-item {
   background: var(--lc-surface-hover);
 }
 
@@ -261,6 +266,57 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 切り取って、まだ貼り付けていないファイル */
+.lc-tree-item--cut {
+  opacity: 0.5;
+}
+
+.lc-tree-more {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-radius-sm);
+  background: transparent;
+  color: var(--lc-muted);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+}
+
+.lc-tree-more:hover {
+  background: var(--lc-border);
+}
+
+.lc-tree-more:focus-visible {
+  outline: 2px solid var(--lc-accent);
+  outline-offset: -2px;
+}
+
+.lc-tree-row:is(:hover, :focus-within) > .lc-tree-more,
+.lc-tree-row:has(:popover-open) > .lc-tree-more {
+  opacity: 1;
+}
+
+/* 指で操作する端末では、いつも出す */
+@media (hover: none) {
+  .lc-tree-more {
+    opacity: 1;
+  }
+}
+
+/* ボタンのすぐ下に出す操作の一覧（作業フォルダの一覧の「…」） */
+.lc-menu--anchored button {
+  justify-content: flex-start;
+  width: 100%;
 }
 
 .lc-tree-note {
@@ -390,7 +446,7 @@ body {
 
 /* ==== ボタン・入力欄 ==== */
 
-:where(.lc-header, .lc-panel, .lc-tabbar, .lc-sidebar-header, .lc-start) button {
+:where(.lc-header, .lc-panel, .lc-tabbar, .lc-sidebar-header, .lc-start, .lc-menu) button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -413,12 +469,12 @@ body {
     color 0.12s;
 }
 
-:where(.lc-header, .lc-panel, .lc-tabbar, .lc-sidebar-header, .lc-start) button svg {
+:where(.lc-header, .lc-panel, .lc-tabbar, .lc-sidebar-header, .lc-start, .lc-menu) button svg {
   flex: none;
   color: var(--lc-muted);
 }
 
-:is(.lc-header, .lc-sidebar-header) button:hover:not(:disabled) {
+:is(.lc-header, .lc-sidebar-header, .lc-menu) button:hover:not(:disabled) {
   background: var(--lc-surface-hover);
 }
 
@@ -431,13 +487,13 @@ body {
   background: var(--lc-surface-hover);
 }
 
-:where(.lc-header, .lc-panel, .lc-tabbar, .lc-sidebar-header, .lc-start) button:disabled {
+:where(.lc-header, .lc-panel, .lc-tabbar, .lc-sidebar-header, .lc-start, .lc-menu) button:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
 /* アイコンだけのボタン */
-:where(.lc-header, .lc-panel, .lc-tabbar, .lc-sidebar-header, .lc-start) .lc-icon-button {
+:where(.lc-header, .lc-panel, .lc-tabbar, .lc-sidebar-header, .lc-start, .lc-menu) .lc-icon-button {
   width: 32px;
   padding: 0;
 }
@@ -497,7 +553,7 @@ body {
   accent-color: var(--lc-accent);
 }
 
-:where(.lc-header, .lc-panel, .lc-tabbar, .lc-sidebar-header, .lc-start) button:focus-visible {
+:where(.lc-header, .lc-panel, .lc-tabbar, .lc-sidebar-header, .lc-start, .lc-menu) button:focus-visible {
   outline: 2px solid var(--lc-accent);
   outline-offset: 2px;
 }
@@ -1459,7 +1515,13 @@ body {
 
 .lc-app--compact .lc-tree-item {
   height: 40px;
+  padding-right: 44px;
   font-size: 15px;
+}
+
+.lc-app--compact .lc-tree-more {
+  width: 36px;
+  height: 36px;
 }
 
 /* キャンバスの下のパネル。下端のボタンで切り替え、もう一度押すと閉じる */

@@ -1,5 +1,6 @@
 // 作業フォルダ（アプリを開いたときに選ぶフォルダ）の中のファイルを扱う。
-// 左のファイルの一覧と、ブロックの中身を設計した子の図のファイル（親の図と同じフォルダにある）を開くのに使う。
+// 左のファイルの一覧（ファイルを開く・作る・コピーする・移動する・削除する）と、
+// ブロックの中身を設計した子の図のファイル（親の図と同じフォルダにある）を開くのに使う。
 // フォルダを選ぶときに読み書きの許可をもらうので、中のファイルは確認なしに読み書きできる。
 
 import { withJsonExtension } from "./file";
@@ -54,8 +55,8 @@ export async function folderOf(root: FileSystemDirectoryHandle, file: FileSystem
   return dir;
 }
 
-// 子の図のファイル名として使える形にする（同じフォルダのファイルだけを扱う）。使えなければ undefined
-export function subsystemFileName(text: string): string | undefined {
+// フォルダの中の図のファイル名として使える形にする（そのフォルダのファイルだけを扱う）。使えなければ undefined
+export function fileNameInFolder(text: string): string | undefined {
   const name = withJsonExtension(text);
   if (!name || /[\\/]/.test(name) || name.startsWith(".")) return undefined;
   return name;
@@ -77,4 +78,57 @@ export async function openInFolder(
     if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
     return { handle: await dir.getFileHandle(name, { create: true }), text: "", created: true };
   }
+}
+
+// taken（小文字にした名前）にない名前にする。あれば -2, -3, ... を付ける（例: motor.json → motor-2.json）。
+// 大文字と小文字を区別しないファイルシステム（Windows や macOS）でもぶつからないように、小文字で比べる
+export function uniqueName(taken: ReadonlySet<string>, name: string): string {
+  if (!taken.has(name.toLowerCase())) return name;
+  const base = name.replace(/\.json$/i, "");
+  for (let i = 2; ; i++) {
+    const candidate = `${base}-${i}.json`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
+// フォルダの中のファイルとフォルダの名前（小文字にしたもの）
+async function namesIn(dir: FileSystemDirectoryHandle): Promise<Set<string>> {
+  const names = new Set<string>();
+  for await (const handle of dir.values()) names.add(handle.name.toLowerCase());
+  return names;
+}
+
+// フォルダに新しいファイルを作る。同じ名前のファイルかフォルダがあれば作らない
+export async function createFileIn(dir: FileSystemDirectoryHandle, name: string, data: Blob | string): Promise<FileSystemFileHandle> {
+  if ((await namesIn(dir)).has(name.toLowerCase())) throw new Error(`${dir.name} には既に ${name} があります`);
+  const handle = await dir.getFileHandle(name, { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(data);
+  await writable.close();
+  return handle;
+}
+
+// dir にない名前にする（uniqueName を参照）
+export async function freeNameIn(dir: FileSystemDirectoryHandle, name: string): Promise<string> {
+  return uniqueName(await namesIn(dir), name);
+}
+
+// ファイルを dir にコピーする。同じ名前があれば、ない名前にする（同じフォルダなら複製になる）
+export async function copyFileTo(file: FileSystemFileHandle, dir: FileSystemDirectoryHandle): Promise<FileSystemFileHandle> {
+  return createFileIn(dir, await freeNameIn(dir, file.name), await file.getFile());
+}
+
+// from にあるファイルを to に移す（to にコピーしてから from から消す）。to に同じ名前があれば移さない
+export async function moveFileTo(
+  file: FileSystemFileHandle,
+  from: FileSystemDirectoryHandle,
+  to: FileSystemDirectoryHandle,
+): Promise<FileSystemFileHandle> {
+  if (await from.isSameEntry(to)) return file;
+  if ((await namesIn(to)).has(file.name.toLowerCase())) {
+    throw new Error(`${to.name} には既に ${file.name} があるため、移動できません`);
+  }
+  const moved = await createFileIn(to, file.name, await file.getFile());
+  await from.removeEntry(file.name);
+  return moved;
 }

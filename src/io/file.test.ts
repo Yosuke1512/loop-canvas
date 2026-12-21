@@ -20,15 +20,15 @@ describe("baseName", () => {
   });
 });
 
-describe("subsystemFileName", () => {
+describe("fileNameInFolder", () => {
   it("同じフォルダのファイル名だけを受け付け、.json を付ける", async () => {
-    const { subsystemFileName, suggestedSubsystemName } = await import("./folder");
-    expect(subsystemFileName("sub")).toBe("sub.json");
-    expect(subsystemFileName(" sub.json ")).toBe("sub.json");
-    expect(subsystemFileName("dir/sub.json")).toBeUndefined();
-    expect(subsystemFileName("..\\sub")).toBeUndefined();
-    expect(subsystemFileName(".hidden")).toBeUndefined();
-    expect(subsystemFileName("  ")).toBeUndefined();
+    const { fileNameInFolder, suggestedSubsystemName } = await import("./folder");
+    expect(fileNameInFolder("sub")).toBe("sub.json");
+    expect(fileNameInFolder(" sub.json ")).toBe("sub.json");
+    expect(fileNameInFolder("dir/sub.json")).toBeUndefined();
+    expect(fileNameInFolder("..\\sub")).toBeUndefined();
+    expect(fileNameInFolder(".hidden")).toBeUndefined();
+    expect(fileNameInFolder("  ")).toBeUndefined();
     expect(suggestedSubsystemName("G_{1}")).toBe("G_1.json");
     expect(suggestedSubsystemName("\\omega")).toBe("omega.json");
     expect(suggestedSubsystemName("{}")).toBe("subsystem.json");
@@ -92,5 +92,14 @@ describe("folderOf", () => {
     expect(await folderOf(root, file(["main.json"]))).toBe(root);
     expect((await folderOf(root, file(["models", "motor", "m.json"])))?.name).toBe("motor");
     expect(await folderOf(root, file(null))).toBeUndefined();
+  });
+});
+
+describe("uniqueName", () => {
+  it("ない名前ならそのまま、あれば -2, -3, ... を付ける（大文字と小文字は区別しない）", async () => {
+    const { uniqueName } = await import("./folder");
+    expect(uniqueName(new Set(["main.json"]), "motor.json")).toBe("motor.json");
+    expect(uniqueName(new Set(["motor.json"]), "Motor.json")).toBe("Motor-2.json");
+    expect(uniqueName(new Set(["motor.json", "motor-2.json"]), "motor.json")).toBe("motor-3.json");
   });
 });
