@@ -358,3 +358,4 @@ main に push すると、GitHub Actions（`.github/workflows/deploy.yml`）が�
 
 - 初回だけ、GitHub のリポジトリの Settings → Pages で、Source を「GitHub Actions」にする
 - 読み込むファイルを相対パスで指す（`vite.config.ts` の `base: "./"`）ので、どのパスの下に置いても動く。ほかのサービスで公開するときは、`pnpm build` でできる `dist/` をそのまま置く
+- 検索エンジン向けに、`index.html` にページのタイトルと説明文を、`public/sitemap.xml` に公開先の URL を書いている。公開先の URL を変えたら `sitemap.xml` も直す
