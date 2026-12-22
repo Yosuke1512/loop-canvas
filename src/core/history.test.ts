@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apply, begin, createHistory, end, redo, undo } from "./history";
+import { apply, begin, createHistory, end, redo, rewrite, undo } from "./history";
 
 describe("history", () => {
   it("apply した変更を undo / redo で行き来できる", () => {
@@ -68,5 +68,23 @@ describe("history", () => {
       h = begin(h);
       expect(undo(h)).toBe(h);
     });
+  });
+});
+
+describe("rewrite", () => {
+  const same = (a: { x: number; k: number }, b: { x: number; k: number }) => a.x === b.x && a.k === b.k;
+  const setK = (k: number) => (s: { x: number; k: number }) => (s.k === k ? s : { ...s, k });
+
+  it("すべての状態を編集し、履歴には積まない。変化のない段は除く", () => {
+    let h = createHistory({ x: 0, k: 1 });
+    h = apply(h, { x: 1, k: 1 });
+    h = apply(h, { x: 1, k: 5 });
+    const r = rewrite(h, setK(9), same);
+    expect(r).toEqual({ past: [{ x: 0, k: 9 }], present: { x: 1, k: 9 }, future: [] });
+    expect(rewrite(r, setK(9), same)).toBe(r);
+  });
+  it("まとめ編集の途中でも、編集がなければ end で積まない", () => {
+    const h = end(rewrite(begin(createHistory({ x: 0, k: 1 })), setK(2), same));
+    expect(h.past).toEqual([]);
   });
 });

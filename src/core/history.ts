@@ -46,3 +46,28 @@ export function redo<T>(history: History<T>): History<T> {
     future: history.future.slice(1),
   };
 }
+
+// 履歴のすべての状態に同じ編集をする（履歴には積まない）。外から届いた変更を、元に戻すの対象にしないときに使う。
+// 編集の結果、隣と同じ（isSame）になった状態は、押しても何も変わらない「元に戻す」になるので除く
+export function rewrite<T>(history: History<T>, edit: (state: T) => T, isSame: (a: T, b: T) => boolean): History<T> {
+  const present = edit(history.present);
+  const past = history.past.map(edit);
+  const future = history.future.map(edit);
+  const { batchBase } = history;
+  const base = batchBase === undefined ? undefined : batchBase === history.present ? present : edit(batchBase);
+  if (
+    present === history.present &&
+    base === batchBase &&
+    past.every((state, i) => state === history.past[i]) &&
+    future.every((state, i) => state === history.future[i])
+  ) {
+    return history;
+  }
+  const pastEnd = base ?? present;
+  return {
+    past: past.filter((state, i) => !isSame(state, i + 1 < past.length ? past[i + 1] : pastEnd)),
+    present,
+    future: future.filter((state, i) => !isSame(state, i > 0 ? future[i - 1] : present)),
+    ...(base === undefined ? {} : { batchBase: base }),
+  };
+}

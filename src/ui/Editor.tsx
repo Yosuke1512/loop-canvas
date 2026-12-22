@@ -17,10 +17,11 @@ import {
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { copyFragment, pasteFragment, pasteOffset } from "../core/model/clipboard";
-import { addNode, removeElements, updateWire } from "../core/model/edit";
+import { addNode, isSameDiagram, parameterOf, removeElements, updateWire } from "../core/model/edit";
 import { createNode } from "../core/model/factory";
 import { parseDiagram, serializeDiagram } from "../core/model/serialize";
 import type { BlockNode, Diagram, NodeKind, Point } from "../core/model/types";
+import { changedParameters, type ParameterValues } from "../core/parameters";
 import { downloadBlob } from "../io/download";
 import { baseName, openFile, readFile, saveFile, saveFileAs, type DiagramFile } from "../io/file";
 import { svgToPng } from "../io/png";
@@ -46,7 +47,10 @@ import { useUnsavedChangesWarning } from "./state/useUnsavedChangesWarning";
 
 // 外から、このペインを操作するための窓口。
 // apply: 図を編集する（子の図を保存したときに、親の図のブロックの式を更新する）。open: 作業フォルダの一覧で選んだファイルを開く
+// diagram: いまの図。syncParameters: 結び付いた別の図で変わったパラメータの値を入れる
 export type EditorHandle = {
+  diagram: Diagram;
+  syncParameters: (values: ParameterValues) => void;
   apply: (edit: (diagram: Diagram) => Diagram) => void;
   open: (file: FileSystemFileHandle) => void;
 };
@@ -54,6 +58,8 @@ export type EditorHandle = {
 type Props = {
   ref?: Ref<EditorHandle>;
   initialDiagram: Diagram;
+  // ファイルに保存してある図（initialDiagram と違うとき。違いは未保存の変更になる）
+  initialSaved?: Diagram;
   initialFile: DiagramFile;
   // 作業フォルダ。あればファイルは一覧から開くので「開く」は出さず、名前を付けて保存のダイアログはここで開く
   folder?: FileSystemDirectoryHandle;
@@ -73,6 +79,8 @@ type Props = {
   // 保存した図と、未保存の変更の有無の知らせ
   onSaved?: (diagram: Diagram) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  // この図でパラメータの値が変わったときの知らせ（syncParameters で入れた値は知らせない）
+  onParametersChange?: (values: ParameterValues) => void;
 };
 
 const showError = (error: unknown) => alert(error instanceof Error ? error.message : String(error));
@@ -92,6 +100,7 @@ const SHEETS: { sheet: Sheet; label: string }[] = [
 export function Editor({
   ref,
   initialDiagram,
+  initialSaved,
   initialFile,
   folder,
   active,
@@ -103,6 +112,7 @@ export function Editor({
   onFileChange,
   onSaved,
   onDirtyChange,
+  onParametersChange,
 }: Props) {
   const { diagram, canUndo, canRedo, actions } = useDiagramHistory(initialDiagram);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
@@ -121,18 +131,37 @@ export function Editor({
   // 「上書き保存」の保存先（開いたファイルや、名前を付けて保存で選んだファイル）
   const [file, setFile] = useState<DiagramFile>(initialFile);
   useEffect(() => onFileChange?.(file), [file, onFileChange]);
-  // 最後に開いた・保存した時点の図。編集は新しい図を作るので、同じ図かどうかで未保存の変更があるかがわかる
+  // 最後に開いた・保存した時点の図。編集は新しい図を作るので、要素が同じものかどうかで未保存の変更があるかがわかる
   // （元に戻すで保存した時点に戻れば、変更なしに戻る）
-  const [savedDiagram, setSavedDiagram] = useState<Diagram>(diagram);
-  const dirty = diagram !== savedDiagram;
+  const [savedDiagram, setSavedDiagram] = useState<Diagram>(initialSaved ?? diagram);
+  const dirty = !isSameDiagram(diagram, savedDiagram);
   useUnsavedChangesWarning(dirty);
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+  // パラメータの値の変化（元に戻す・やり直すも含む）を知らせる。
+  // 別の図から届いた値（received）まで知らせると、2 つの図の間で値が往復してしまう
+  const notified = useRef(initialSaved ?? initialDiagram);
+  const received = useRef<ParameterValues>({});
+  useEffect(() => {
+    if (notified.current.parameters === diagram.parameters) return;
+    const changed = Object.entries(changedParameters(notified.current, diagram)).filter(
+      ([name, value]) => received.current[name] !== value,
+    );
+    notified.current = diagram;
+    received.current = {};
+    if (changed.length > 0) onParametersChange?.(Object.fromEntries(changed));
+  }, [diagram, onParametersChange]);
+  const syncParameters = (values: ParameterValues) => {
+    for (const [name, value] of Object.entries(values)) {
+      if (parameterOf(diagram, name) !== value) received.current[name] = value;
+    }
+    actions.syncParameters(values);
+  };
   const canvasRef = useRef<HTMLDivElement>(null);
   // 図ごとに別の id にする（同じだと、背景の点の模様を別の図のもので描いてしまう）
   const flowId = `lc-flow${useId()}`;
   useUndoRedoShortcuts(actions.undo, actions.redo, active);
   // open は今の図・保存先を見るので、描画のたびに作り直す
-  useImperativeHandle(ref, () => ({ apply: actions.apply, open: (handle) => void open(handle) }));
+  useImperativeHandle(ref, () => ({ diagram, apply: actions.apply, syncParameters, open: (handle) => void open(handle) }));
 
   // 画面の作りが変わったとき（スマホの画面との切り替え）は、図全体を表示し直す
   const lastCompact = useRef(compact);

@@ -4,13 +4,15 @@
 // ブロックのダブルクリックで、そのブロックの中身を設計する子の図を新しいタブに開く（いくつでも並べて開ける）。
 // 子の図のブロックの中身も、同じように開ける（入れ子）。
 // 子の図を保存すると、その伝達関数を、開いている図のうち、その図に結び付いたブロックの式に反映する。
+// 結び付いた図の間では、同じ名前のパラメータの値を揃える。
 
 import { ReactFlowProvider } from "@xyflow/react";
 import { useRef, useState } from "react";
-import { updateNode } from "./core/model/edit";
+import { setParameters, updateNode } from "./core/model/edit";
 import { sampleDiagram } from "./core/model/sample";
 import { parseDiagram, serializeDiagram } from "./core/model/serialize";
 import type { BlockNode, Diagram } from "./core/model/types";
+import { linkedDiagrams, relevantParameters, sharedParameters, type ParameterValues } from "./core/parameters";
 import { applySubsystemExpr, subsystemExpr, subsystemTemplate } from "./core/subsystem";
 import { DEFAULT_FILE_NAME, saveFile, type DiagramFile } from "./io/file";
 import { fileNameInFolder, folderOf, openInFolder, suggestedSubsystemName } from "./io/folder";
@@ -26,8 +28,8 @@ import { useCompactLayout } from "./ui/state/useMediaQuery";
 const MAIN = "main";
 
 // タブに開いている子の図。同じファイルは 1 つのタブでだけ開く（同じファイルを 2 か所で編集しないように）。
-// parent は、この図を中身として開いた図のタブ
-type SubTab = { key: string; parent: string; symbol: string; file: { name: string; handle: FileSystemFileHandle }; diagram: Diagram };
+// parent は、この図を中身として開いた図のタブ。saved は、ファイルに保存してある図
+type SubTab = { key: string; parent: string; symbol: string; file: { name: string; handle: FileSystemFileHandle }; diagram: Diagram; saved: Diagram };
 
 const showError = (error: unknown) => alert(error instanceof Error ? error.message : String(error));
 
@@ -105,6 +107,18 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
     return names;
   };
 
+  // パラメータの値を、key のタブの図と、それに結び付いた図（親・子、その先も）に入れる。
+  // 値を変えた図自身（except）には入れない（入れると、その図の履歴の値まで書き換わり、元に戻せなくなる）
+  const shareParameters = (key: string, values: ParameterValues, except?: string) => {
+    const names = new Map([[MAIN, mainFile.name], ...subs.map((sub) => [sub.key, sub.file.name] as const)]);
+    const tabs = [...editors.current].map(([k, editor]) => ({ key: k, name: names.get(k) ?? "", diagram: editor.diagram }));
+    for (const k of linkedDiagrams(tabs, key)) {
+      if (k === except) continue;
+      const editor = editors.current.get(k);
+      editor?.syncParameters(relevantParameters(editor.diagram, values));
+    }
+  };
+
   // opener のタブの図の、ブロックの中身の図を開く
   const openSubsystem = async (block: BlockNode, file: DiagramFile, opener: string) => {
     try {
@@ -139,10 +153,13 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
       }
 
       const opened = await openInFolder(dir, name);
+      const openerEditor = editors.current.get(opener);
+      if (!openerEditor) return;
       let diagram: Diagram;
       if (opened.created) {
         // 新しい子の図は、このブロックと同じ伝達関数から始める
         diagram = subsystemTemplate(block);
+        diagram = setParameters(diagram, sharedParameters(openerEditor.diagram, diagram));
         await saveFile(serializeDiagram(diagram), { name, handle: opened.handle });
         refreshTree();
       } else {
@@ -152,17 +169,28 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
       // ブロックを子の図に結び付け、既にあった子の図なら、その伝達関数を式に反映する
       const result = opened.created ? undefined : subsystemExpr(diagram);
       const ref = name;
-      editors.current.get(opener)?.apply((d) => {
+      const link = (d: Diagram) => {
         const linked = updateNode(d, block.id, "block", { ref });
         return result && "expr" in result ? applySubsystemExpr(linked, ref, result.expr) : linked;
-      });
+      };
       // 同じファイルを別のブロックの中身として開いていれば、そのタブを使う
       const existing = subs.find((sub) => sub.file.name === ref);
+      const child = (existing && editors.current.get(existing.key)?.diagram) ?? diagram;
+      // パラメータの値を揃える（親の値を優先し、親で未設定なら子の値）
+      const values = sharedParameters(link(openerEditor.diagram), child);
+      openerEditor.apply(link);
+      openerEditor.syncParameters(values);
+      shareParameters(opener, values);
       if (existing) {
+        shareParameters(existing.key, values);
         setActive(existing.key);
       } else {
         const key = `sub${nextKey.current++}`;
-        setSubs((list) => [...list, { key, parent: opener, symbol: block.symbol, file: { name: ref, handle: opened.handle }, diagram }]);
+        const file = { name: ref, handle: opened.handle };
+        setSubs((list) => [
+          ...list,
+          { key, parent: opener, symbol: block.symbol, file, diagram: setParameters(diagram, values), saved: diagram },
+        ]);
         setActive(key);
       }
       if (result && "error" in result) alert(`${name} の伝達関数を、ブロック ${block.symbol} の式にできません: ${result.error}`);
@@ -180,7 +208,13 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
       return;
     }
     for (const [key, editor] of editors.current) {
-      if (key !== sub.key) editor.apply((d) => applySubsystemExpr(d, sub.file.name, result.expr));
+      if (key === sub.key || !editor.diagram.nodes.some((n) => n.kind === "block" && n.ref === sub.file.name)) continue;
+      const apply = (d: Diagram) => applySubsystemExpr(d, sub.file.name, result.expr);
+      // 式に新しく出てきたパラメータの値も揃える
+      const values = sharedParameters(apply(editor.diagram), diagram);
+      editor.apply(apply);
+      editor.syncParameters(values);
+      shareParameters(sub.key, values);
     }
   };
 
@@ -266,6 +300,7 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
                 onFileChange={setMainFile}
                 onSaved={refreshTree}
                 onDirtyChange={setMainDirty}
+                onParametersChange={(values) => shareParameters(MAIN, values, MAIN)}
               />
             </ReactFlowProvider>
             {subs.map((sub) => (
@@ -273,6 +308,7 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
                 <Editor
                   ref={editorRef(sub.key)}
                   initialDiagram={sub.diagram}
+                  initialSaved={sub.saved}
                   initialFile={sub.file}
                   folder={root}
                   active={active === sub.key}
@@ -281,6 +317,7 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
                   onOpenSubsystem={(block, file) => void openSubsystem(block, file, sub.key)}
                   onSaved={(diagram) => onSubSaved(sub, diagram)}
                   onDirtyChange={(dirty) => setSubDirty(sub.key, dirty)}
+                  onParametersChange={(values) => shareParameters(sub.key, values, sub.key)}
                 />
               </ReactFlowProvider>
             ))}

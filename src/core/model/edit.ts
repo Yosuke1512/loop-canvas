@@ -73,8 +73,23 @@ export function updateWire(diagram: Diagram, id: string, patch: Partial<Pick<Wir
 
 // 文字パラメータの値を設定する。いまの値（未設定なら 1）と同じなら同じ図を返す
 export function setParameter(diagram: Diagram, name: string, value: number): Diagram {
-  if ((diagram.parameters?.[name] ?? DEFAULT_PARAMETER_VALUE) === value) return diagram;
+  if (parameterOf(diagram, name) === value) return diagram;
   return { ...diagram, parameters: { ...diagram.parameters, [name]: value } };
+}
+
+export const setParameters = (diagram: Diagram, values: Record<string, number>): Diagram =>
+  Object.entries(values).reduce((d, [name, value]) => setParameter(d, name, value), diagram);
+
+// 文字パラメータの値（未設定なら初期値）
+export const parameterOf = (diagram: Diagram, name: string): number =>
+  diagram.parameters?.[name] ?? DEFAULT_PARAMETER_VALUE;
+
+// 要素と信号線が編集されておらず、パラメータの値も同じか
+export function isSameDiagram(a: Diagram, b: Diagram): boolean {
+  if (a === b) return true;
+  if (a.nodes !== b.nodes || a.wires !== b.wires) return false;
+  const names = [...Object.keys(a.parameters ?? {}), ...Object.keys(b.parameters ?? {})];
+  return names.every((name) => parameterOf(a, name) === parameterOf(b, name));
 }
 
 const samePort = (a: PortRef, b: PortRef) => a.nodeId === b.nodeId && a.port === b.port;

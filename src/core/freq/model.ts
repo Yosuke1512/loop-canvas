@@ -21,7 +21,7 @@ export type FrequencyModel = {
   rational: (values: ReadonlyMap<string, number>) => R.Rational;
 };
 
-const LAPLACE = "s";
+export const LAPLACE = "s";
 
 // 式を計算するための演算（複素数と有理関数で共通に使う）
 type Arithmetic<T> = {
