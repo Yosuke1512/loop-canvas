@@ -1,6 +1,6 @@
 // 画面全体。開いたときは作業フォルダを選ぶ画面を出し、選んだら
-// 上端のヘッダ、左の作業フォルダの一覧、図を編集するペインを並べる。
-// スマホの画面では、作業フォルダの一覧はヘッダのボタンで開閉する（図に重ねて出す）。
+// 上端のヘッダ、左の作業フォルダの一覧と変数の表、図を編集するペインを並べる。
+// スマホの画面では、作業フォルダの一覧と変数の表はヘッダのボタンで開閉する（図に重ねて出す）。
 // ブロックのダブルクリックで、そのブロックの中身を設計する子の図を新しいタブに開く（いくつでも並べて開ける）。
 // 子の図のブロックの中身も、同じように開ける（入れ子）。
 // 子の図を保存すると、その伝達関数を、開いている図のうち、その図に結び付いたブロックの式に反映する。
@@ -42,6 +42,7 @@ export function App() {
 
 function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
   const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
+  const [variablesSlot, setVariablesSlot] = useState<HTMLElement | null>(null);
   // 表示しているタブ（MAIN か、子の図のタブの key）
   const [active, setActive] = useState(MAIN);
   const [mainFile, setMainFile] = useState<DiagramFile>({ name: DEFAULT_FILE_NAME });
@@ -60,7 +61,7 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
     else editors.current.delete(key);
   };
   const compact = useCompactLayout();
-  // スマホの画面で、作業フォルダの一覧を開いているか
+  // スマホの画面で、作業フォルダの一覧と変数の表を開いているか
   const [filesOpen, setFilesOpen] = useState(false);
 
   const setSubDirty = (key: string, dirty: boolean) =>
@@ -240,14 +241,14 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
   return (
     <div className={compact ? "lc-app lc-app--compact" : "lc-app"}>
       <header className="lc-header">
-        {compact && root && (
+        {compact && (
           <button
             type="button"
             className="lc-icon-button"
             onClick={() => setFilesOpen((open) => !open)}
             aria-expanded={filesOpen}
-            aria-label="作業フォルダの一覧"
-            title="作業フォルダの一覧"
+            aria-label={root ? "作業フォルダの一覧と変数" : "変数"}
+            title={root ? "作業フォルダの一覧と変数" : "変数"}
           >
             <IconFolder />
           </button>
@@ -258,16 +259,18 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
       <svg className="lc-defs" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<defs>${ARROW_MARKERS}</defs>` }} />
       <div className="lc-workspace">
         {compact && filesOpen && <div className="lc-backdrop" onClick={() => setFilesOpen(false)} />}
-        {root && (
-          <FileTree
-            open={!compact || filesOpen}
-            root={root}
-            selected={activeSub ? activeSub.file.handle : mainFile.handle}
-            version={treeVersion}
-            onOpen={(handle) => void openFromTree(handle)}
-            isOpen={async (handle) => (await tabOf(handle)) !== undefined}
-          />
-        )}
+        <aside className="lc-sidebar" aria-label="作業フォルダと変数" hidden={compact && !filesOpen}>
+          {root && (
+            <FileTree
+              root={root}
+              selected={activeSub ? activeSub.file.handle : mainFile.handle}
+              version={treeVersion}
+              onOpen={(handle) => void openFromTree(handle)}
+              isOpen={async (handle) => (await tabOf(handle)) !== undefined}
+            />
+          )}
+          <div className="lc-variables-slot" ref={setVariablesSlot} />
+        </aside>
         <div className="lc-editor-area">
           {subs.length > 0 && (
             <EditorTabs
@@ -294,6 +297,7 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
                 folder={root}
                 active={active === MAIN}
                 toolbarSlot={toolbarSlot}
+                variablesSlot={variablesSlot}
                 onOpenSubsystem={(block, file) => void openSubsystem(block, file, MAIN)}
                 confirmReplace={confirmCloseSubs}
                 onReplaced={closeSubs}
@@ -313,6 +317,7 @@ function Workbench({ root }: { root?: FileSystemDirectoryHandle }) {
                   folder={root}
                   active={active === sub.key}
                   toolbarSlot={toolbarSlot}
+                  variablesSlot={variablesSlot}
                   linked
                   onOpenSubsystem={(block, file) => void openSubsystem(block, file, sub.key)}
                   onSaved={(diagram) => onSubSaved(sub, diagram)}

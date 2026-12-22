@@ -92,7 +92,7 @@ function rationalOps(values: ReadonlyMap<string, number>): Arithmetic<R.Rational
   };
 }
 
-const compareNames = (a: Parameter, b: Parameter) => a.name.localeCompare(b.name, "en", { numeric: true });
+export const compareNames = (a: Parameter, b: Parameter) => a.name.localeCompare(b.name, "en", { numeric: true });
 
 export function buildFrequencyModel(
   diagram: Diagram,

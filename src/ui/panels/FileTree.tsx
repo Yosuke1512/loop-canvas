@@ -34,8 +34,6 @@ import {
 import { Menu, type MenuItem } from "./Menu";
 
 type Props = {
-  // 出しているか（スマホの画面では、ヘッダのボタンで開閉する。閉じても開いたフォルダは覚えておく）
-  open: boolean;
   root: FileSystemDirectoryHandle;
   // 表示しているタブで開いているファイル（一覧で強調する）
   selected?: FileSystemFileHandle;
@@ -71,7 +69,7 @@ type Shared = {
 
 const EMPTY_DIAGRAM = serializeDiagram({ version: 1, nodes: [], wires: [] });
 
-export function FileTree({ open, root, selected, version, onOpen, isOpen }: Props) {
+export function FileTree({ root, selected, version, onOpen, isOpen }: Props) {
   const [reloads, setReloads] = useState(0);
   const [clip, setClip] = useState<Clip>();
   // 作業フォルダからの、強調するファイルのパス（例: models/motor.json）
@@ -154,7 +152,7 @@ export function FileTree({ open, root, selected, version, onOpen, isOpen }: Prop
   const shared: Shared = { selectedPath, version: version + reloads, onOpen, clip, operations };
 
   return (
-    <aside className="lc-sidebar" aria-label="作業フォルダ" hidden={!open}>
+    <section className="lc-files" aria-label="作業フォルダ">
       <div className="lc-sidebar-header">
         <IconFolder />
         <span className="lc-sidebar-title" title={root.name}>
@@ -174,7 +172,7 @@ export function FileTree({ open, root, selected, version, onOpen, isOpen }: Prop
       <div className="lc-tree">
         <FolderContents dir={root} path="" depth={0} shared={shared} />
       </div>
-    </aside>
+    </section>
   );
 }
 

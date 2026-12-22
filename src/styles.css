@@ -186,6 +186,94 @@ body {
   height: 28px;
 }
 
+.lc-files {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* 変数の表。行が多いときは、左の列の下半分までにして中を送る */
+.lc-variables-slot {
+  display: flex;
+  flex: none;
+  max-height: 50%;
+  margin-top: auto;
+}
+
+.lc-variables {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-top: 1px solid var(--lc-border-strong);
+}
+
+.lc-variables-title {
+  flex: none;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.lc-variables-body {
+  min-height: 0;
+  padding: 0 12px 8px;
+  overflow: auto;
+}
+
+.lc-variables table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.lc-variables :is(th, td) {
+  padding: 4px 8px 4px 0;
+  border-bottom: 1px solid var(--lc-border);
+  font-weight: 400;
+  text-align: left;
+}
+
+.lc-variables thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--lc-surface);
+  color: var(--lc-muted);
+  white-space: nowrap;
+}
+
+.lc-variables input {
+  width: 72px;
+  height: 26px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border: 1px solid var(--lc-border-strong);
+  border-radius: 6px;
+  background: var(--lc-surface);
+  color: var(--lc-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-variables input:focus-visible {
+  outline: 2px solid var(--lc-accent);
+  outline-offset: -1px;
+}
+
+.lc-variables input[aria-invalid="true"] {
+  border-color: var(--lc-danger);
+}
+
+.lc-variables-blocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
 .lc-tree {
   flex: 1;
   min-height: 0;

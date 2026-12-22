@@ -36,6 +36,7 @@ import { IconSelect } from "./icons";
 import { AnalysisPanel, AnalysisUnavailable } from "./panels/AnalysisPanel";
 import { DerivationPanel } from "./panels/DerivationPanel";
 import { PropertyPanel } from "./panels/PropertyPanel";
+import { VariablesPanel } from "./panels/VariablesPanel";
 import { Toolbar } from "./panels/Toolbar";
 import { useDerivation } from "./state/useDerivation";
 import { useClipboardShortcuts } from "./state/useClipboardShortcuts";
@@ -67,6 +68,8 @@ type Props = {
   active: boolean;
   // ヘッダの中の、操作ボタンを置く場所
   toolbarSlot: HTMLElement | null;
+  // 画面左下の、変数の表を置く場所
+  variablesSlot: HTMLElement | null;
   // ブロックの中身の図（子の図）か
   linked?: boolean;
   // ブロックの中身の図を開く（file はこの図の保存先）
@@ -105,6 +108,7 @@ export function Editor({
   folder,
   active,
   toolbarSlot,
+  variablesSlot,
   linked = false,
   onOpenSubsystem,
   confirmReplace,
@@ -333,6 +337,7 @@ export function Editor({
           />,
           toolbarSlot,
         )}
+      {active && variablesSlot && createPortal(<VariablesPanel diagram={diagram} actions={actions} />, variablesSlot)}
       <div ref={canvasRef} className={connecting ? "lc-canvas lc-connecting" : "lc-canvas"}>
         <WireEditingContext value={wireEditing}>
           <ReactFlow

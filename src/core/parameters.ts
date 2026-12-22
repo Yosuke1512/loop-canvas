@@ -3,31 +3,42 @@
 
 import { symbolVariable, variablesOf } from "./expr/blocks";
 import { parseExpr } from "./expr/parse";
-import { LAPLACE } from "./freq/model";
+import { LAPLACE, compareNames } from "./freq/model";
 import { parameterOf } from "./model/edit";
 import type { Diagram } from "./model/types";
 
 export type ParameterValues = Record<string, number>;
 
-// 図の中の式と、式のないブロックの記号に出てくるパラメータの名前。読めない式は飛ばす
-export function usedParameters(diagram: Diagram): Set<string> {
-  const names = new Set<string>();
+// 図の中で使っているパラメータと、それを使うブロックの記号
+export type ParameterUse = { name: string; tex: string; symbols: string[] };
+
+// 図の中の式と、式のないブロックの記号に出てくるパラメータ（名前の順）。読めない式は飛ばす
+export function parameterUses(diagram: Diagram): ParameterUse[] {
+  const uses = new Map<string, ParameterUse>();
+  const add = (name: string, tex: string, symbol: string) => {
+    if (name === LAPLACE) return;
+    const use = uses.get(name) ?? { name, tex, symbols: [] };
+    if (!use.symbols.includes(symbol)) use.symbols.push(symbol);
+    uses.set(name, use);
+  };
   for (const node of diagram.nodes) {
     if (node.kind !== "block") continue;
     const text = node.expr?.trim();
     if (!text) {
-      names.add(symbolVariable(node.symbol).name);
+      const { name, tex } = symbolVariable(node.symbol);
+      add(name, tex, node.symbol);
       continue;
     }
     try {
-      for (const name of variablesOf(parseExpr(text)).keys()) names.add(name);
+      for (const [name, tex] of variablesOf(parseExpr(text))) add(name, tex, node.symbol);
     } catch {
       // 入力途中などで読めない式
     }
   }
-  names.delete(LAPLACE);
-  return names;
+  return [...uses.values()].sort(compareNames);
 }
+
+export const usedParameters = (diagram: Diagram): Set<string> => new Set(parameterUses(diagram).map((use) => use.name));
 
 // 親と子の両方で使うパラメータの、揃えるべき値。親の値を優先し、親で未設定なら子の値にする
 export function sharedParameters(parent: Diagram, child: Diagram): ParameterValues {

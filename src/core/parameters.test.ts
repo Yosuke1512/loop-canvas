@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { setParameters, updateNode } from "./model/edit";
 import { sampleDiagram } from "./model/sample";
-import { changedParameters, linkedDiagrams, relevantParameters, sharedParameters, usedParameters } from "./parameters";
+import { changedParameters, linkedDiagrams, parameterUses, relevantParameters, sharedParameters, usedParameters } from "./parameters";
 
 const parent = updateNode(sampleDiagram, "g", "block", { expr: "K/(T*s+1)", ref: "sub.json" });
 const child = updateNode(sampleDiagram, "g", "block", { expr: "K/(s+a)" });
@@ -10,6 +10,17 @@ describe("usedParameters", () => {
   it("式の変数と、式のないブロックの記号（s と読めない式は除く）", () => {
     expect([...usedParameters(parent)].sort()).toEqual(["H", "K", "T"]);
     expect([...usedParameters(updateNode(parent, "g", "block", { expr: "K/(" }))]).toEqual(["H"]);
+  });
+});
+
+describe("parameterUses", () => {
+  it("名前の順に、使っているブロックの記号と並べる", () => {
+    const diagram = updateNode(parent, "h", "block", { expr: "K*K_2" });
+    expect(parameterUses(diagram)).toEqual([
+      { name: "K", tex: "K", symbols: ["G", "H"] },
+      { name: "K_2", tex: "K_{2}", symbols: ["H"] },
+      { name: "T", tex: "T", symbols: ["G"] },
+    ]);
   });
 });
 
